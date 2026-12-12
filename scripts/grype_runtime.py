@@ -146,11 +146,16 @@ def validate_name(name):
 class Directory:
     """Pin every ancestor and use directory-relative operations on POSIX."""
 
-    def __init__(self, path, *, expected=None, transient=False):
+    def __init__(self, path, *, expected=None, transient=False, update_root=None):
         self.path = Path(os.path.abspath(path))
         self.chain = []
         self.fd = None
         self.missing = False
+        self._update_leaf = (
+            transient and ANCHORED and expected is not None and self.path.parent.parent == update_root
+            and re.fullmatch(r"database/grype-db-download[0-9]{1,10}|tmp/getter[0-9]{1,10}",
+                             self.path.parent.name + "/" + self.path.name) is not None
+        )
         current = Path(self.path.anchor)
         try:
             for part in (None, *self.path.parts[1:]):
@@ -199,13 +204,53 @@ class Directory:
             raise
 
     def check(self):
-        for path, expected, fd in self.chain:
-            if identity(safe_stat(path)) != expected or fd is not None and identity(os.fstat(fd)) != expected:
+        self._check_chain(self.chain)
+
+    def _check_chain(self, chain):
+        for path, expected, fd in chain:
+            if self._update_leaf and path == self.path and fd is not None:
+                observed = safe_stat(path, transient=True)
+                if observed is None:
+                    self._verify_update_change(expected, fd)
+                    return
+            else:
+                observed = safe_stat(path)
+            if identity(observed) != expected or fd is not None and identity(os.fstat(fd)) != expected:
                 raise GrypeRuntimeError("identity_changed")
+
+    def _verify_update_change(self, expected, fd):
+        # The updater may move or remove a directory between open and revalidation.
+        parent_fd = self.chain[-2][2]
+        held = os.fstat(fd)
+        if parent_fd is None or identity(held) != expected:
+            raise GrypeRuntimeError("identity_changed")
+        try:
+            os.stat(self.path.name, dir_fd=parent_fd, follow_symlinks=False)
+        except OSError as primary:
+            if not transient_missing(primary):
+                raise
+        else:
+            raise GrypeRuntimeError("identity_changed")
+        if self.path.parent.name == "tmp":
+            # go-getter removes its empty archive directory after extraction.
+            if held.st_nlink != 0:
+                raise GrypeRuntimeError("identity_changed")
+            self._check_chain(self.chain[:-1])
+            self.missing = True
+            return
+        # Grype v6 activates the download by renaming it in the same cache.
+        if identity(os.stat("6", dir_fd=parent_fd, follow_symlinks=False)) != expected:
+            raise GrypeRuntimeError("identity_changed")
+        self._update_leaf = False
+        self.path = self.path.parent / "6"
+        self.chain[-1] = (self.path, expected, fd)
+        self.check()
 
     def entry(self, name, *, transient=False):
         self.check()
         validate_name(name)
+        if transient and self.missing:
+            return None
         if ANCHORED:
             try:
                 value = os.stat(name, dir_fd=self.fd, follow_symlinks=False)
@@ -240,6 +285,8 @@ class Directory:
 
     def names(self, *, enumerated=False):
         self.check()
+        if self.missing:
+            return [] if enumerated else set()
         result = []
         with os.scandir(self.fd if ANCHORED else self.path) as entries:
             for entry in entries:
@@ -870,7 +917,8 @@ class Runtime:
         while pending:
             remaining(budget_deadline)
             path, expected = pending.pop()
-            directory = Directory(path, expected=expected, transient=transient and path != self.path)
+            directory = Directory(path, expected=expected, transient=transient and path != self.path,
+                                  update_root=self.path)
             try:
                 remaining(budget_deadline)
                 if directory.missing:
