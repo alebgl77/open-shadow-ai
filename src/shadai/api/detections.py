@@ -118,23 +118,28 @@ def filter_detections(
     return query
 
 
+def retained_identity_count(kind: str, *, now: datetime | None = None):
+    """Count current members for a detection without waiting for retention maintenance."""
+    from shadai.utils.privacy import identity_cutoff
+
+    return (
+        select(func.count())
+        .where(
+            EvidenceIdentityORM.detection_id == DetectionORM.detection_id,
+            EvidenceIdentityORM.kind == kind,
+            EvidenceIdentityORM.last_seen_at >= identity_cutoff(now),
+        )
+        .correlate(DetectionORM)
+        .scalar_subquery()
+    )
+
+
 def order_detections(query, sort_by: str, sort_order: str, *, now: datetime | None = None):
     if sort_by not in SORT_COLUMNS or sort_order not in {"asc", "desc"}:
         raise HTTPException(status_code=422, detail="Invalid sort")
     if sort_by in {"impacted_users_count", "impacted_devices_count"}:
-        from shadai.utils.privacy import identity_cutoff
-
         kind = "user" if sort_by == "impacted_users_count" else "device"
-        column = (
-            select(func.count())
-            .where(
-                EvidenceIdentityORM.detection_id == DetectionORM.detection_id,
-                EvidenceIdentityORM.kind == kind,
-                EvidenceIdentityORM.last_seen_at >= identity_cutoff(now),
-            )
-            .correlate(DetectionORM)
-            .scalar_subquery()
-        )
+        column = retained_identity_count(kind, now=now)
     else:
         column = getattr(DetectionORM, sort_by)
     # The ID tie-breaker keeps pages stable when many rows share a value (user counts).
