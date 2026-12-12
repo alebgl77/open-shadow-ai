@@ -7,7 +7,9 @@ import json
 import shutil
 import subprocess
 import sys
+from io import BytesIO
 from pathlib import Path
+from urllib.error import URLError
 
 import pytest
 import yaml
@@ -56,6 +58,66 @@ def edit_manifest(root, function):
     manifest = json.loads(path.read_text())
     function(manifest)
     path.write_text(json.dumps(manifest))
+
+
+def test_archive_verification_requires_an_explicit_request_and_validated_inputs(service_tree, monkeypatch):
+    checks = []
+    monkeypatch.setattr(PINS, "_check_apk_archives", checks.append)
+    PINS.check_references(service_tree)
+    assert not checks
+    PINS.check_references(service_tree, apk_archives=True)
+    assert checks == [PINS.check_service_builds(service_tree, PINS.inventory(service_tree))["packages"]]
+
+    def change_url(manifest):
+        manifest["packages"]["postgres"]["x86_64"][0]["url"] = "https://example.invalid/archive.apk"
+
+    edit_manifest(service_tree, change_url)
+    with pytest.raises(ValueError):
+        PINS.check_references(service_tree, apk_archives=True)
+    assert len(checks) == 1
+
+
+def test_archive_verification_downloads_each_native_package_once(monkeypatch):
+    packages = PINS.check_service_builds(ROOT, PINS.inventory())["packages"]
+    expected = set()
+    for native in packages.values():
+        for entries in native.values():
+            for entry in entries:
+                payload = entry["url"].encode()
+                entry.update(bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest())
+                expected.add(entry["url"])
+    requests = []
+
+    class Archive(BytesIO):
+        def read(self, size=-1):
+            assert size == len(self.getvalue()) + 1
+            return super().read(size)
+
+    def download(url, timeout):
+        assert timeout == 30
+        requests.append(url)
+        return Archive(url.encode())
+
+    monkeypatch.setattr(PINS.urllib.request, "urlopen", download)
+    PINS._check_apk_archives(packages)
+    assert sorted(requests) == sorted(expected)
+
+
+@pytest.mark.parametrize("failure", ["missing", "short", "oversize", "digest"])
+def test_archive_verification_identifies_the_failing_url(monkeypatch, failure):
+    url = "https://example.invalid/alpine/busybox.apk"
+    record = {"url": url, "bytes": 3, "sha256": hashlib.sha256(b"apk").hexdigest()}
+
+    def download(requested, timeout):
+        assert requested == url
+        if failure == "missing":
+            raise URLError("unavailable")
+        return BytesIO({"short": b"ap", "oversize": b"apk!", "digest": b"bad"}[failure])
+
+    monkeypatch.setattr(PINS.urllib.request, "urlopen", download)
+    with pytest.raises(ValueError) as error:
+        PINS._check_apk_archives({"postgres": {"x86_64": [record]}})
+    assert url in str(error.value)
 
 
 def test_actual_recipes_inventory_and_deployed_roles_are_complete(service_tree):
@@ -190,13 +252,16 @@ def test_native_package_matrix_has_the_reviewed_patch_versions(service, arch):
     assert zlib["version"] == "1.4-r0" and type(zlib["bytes"]) is int
     branch = "v3.21" if service == "redis" else "v3.24"
     assert zlib["url"] == f"https://dl-cdn.alpinelinux.org/alpine/{branch}/main/{arch}/zlib-1.4-r0.apk"
-    expected = {"libcrypto3", "libssl3", "zlib"}
+    busybox = {"busybox", "busybox-binsh", "ssl_client"}
+    expected = {"libcrypto3", "libssl3", "zlib"} | busybox
     if service == "clickhouse":
         expected |= {"musl", "musl-utils"}
     assert {entry["package"] for entry in entries} == expected
     for entry in entries:
         if entry["package"] in {"musl", "musl-utils"}:
             assert service == "clickhouse" and entry["version"] == "1.2.6-r3"
+        elif entry["package"] in busybox:
+            assert entry["version"] == ("1.37.0-r15" if service == "redis" else "1.37.0-r32")
         elif entry["package"] != "zlib":
             assert entry["version"] == ("3.3.7-r2" if service == "redis" else "3.5.10-r0")
 
@@ -289,7 +354,7 @@ def test_refreshed_hash_cannot_authorize_an_unsafe_apk_install(service_tree, ser
     changes = {"online": ("apk add --no-network", "apk add"),
                "untrusted": ("apk add --no-network", "apk add --no-network --allow-untrusted"),
                "upgrade": ("apk add --no-network", "apk upgrade --no-network"),
-               "missing-zlib": (" /packages/zlib.apk \\\n", " \\\n"),
+               "missing-zlib": (" /packages/zlib.apk /packages/busybox.apk", " /packages/busybox.apk"),
                "stale-version": ("'zlib=1.4-r0'", "'zlib=1.3.2-r0'"),
                "write-mount": ("target=/packages,ro", "target=/packages,rw")}
     if service == "clickhouse" and mutation == "missing-zlib":
@@ -611,13 +676,13 @@ def test_frontend_uses_the_same_native_alpine_packages_as_clickhouse(arch):
     native, = [line for line in recipe.splitlines() if line.strip().startswith(arch + ")")]
     manifest = PINS.check_service_builds(ROOT, PINS.inventory())
     entries = {item["package"]: item for item in manifest["packages"]["clickhouse"][arch]}
-    for package in ("musl", "musl-utils", "zlib", "libcrypto3", "libssl3"):
-        entry = entries[package]
+    for package, entry in entries.items():
         assert entry["sha256"] in native
         assert entry["url"].replace("/" + arch + "/", "/$arch/") in recipe
         assert f"'{package}={entry['version']}'" in recipe
     install = ("apk add --no-network /packages/musl.apk /packages/musl-utils.apk /packages/zlib.apk "
-               "/packages/libcrypto3.apk /packages/libssl3.apk")
+               "/packages/libcrypto3.apk /packages/libssl3.apk /packages/busybox.apk "
+               "/packages/busybox-binsh.apk /packages/ssl_client.apk")
     assert install in recipe
     assert "--allow-untrusted" not in recipe
 
@@ -666,13 +731,13 @@ def test_runtime_recipes_keep_native_authentication_and_compiler_guards():
             assert 'case "$(apk --print-arch)" in' in recipe and "ARG TARGETARCH" not in recipe
             assert "apk add --no-network /packages/zlib.apk" in recipe and "apk info -e 'zlib=1.4-r0'" in recipe
             assert "--mount=type=bind,from=build,source=/packages,target=/packages,ro" in recipe
-            assert 'gosu --version | grep -F "1.19 (go1.26.12 " && test "$(gosu nobody id -u)" = 65534' in recipe
+            assert 'gosu --version | grep -F "1.19 (go1.27.5 " && test "$(gosu nobody id -u)" = 65534' in recipe
 
 
-@pytest.mark.parametrize("version", ["1.26.9", "1.26.10", "1.27.3"])
+@pytest.mark.parametrize("version", ["1.26.9", "1.26.10", "1.26.12", "1.27.3"])
 def test_refreshed_hashes_cannot_authorize_old_or_unapproved_go_compilers(service_tree, version):
     images = PINS.inventory(service_tree)
-    images["golang"]["reference"] = images["golang"]["reference"].replace("1.26.12", version)
+    images["golang"]["reference"] = images["golang"]["reference"].replace("1.27.5", version)
     (service_tree / "requirements/images.json").write_text(json.dumps(images))
     manifest_path = service_tree / "requirements/service-builds/manifest.json"
     manifest = json.loads(manifest_path.read_text())
@@ -680,20 +745,20 @@ def test_refreshed_hashes_cannot_authorize_old_or_unapproved_go_compilers(servic
     for service in PINS.SERVICES:
         name = images[service]["dockerfile"]
         recipe = service_tree / name
-        recipe.write_text(recipe.read_text().replace("1.26.12", version))
+        recipe.write_text(recipe.read_text().replace("1.27.5", version))
         manifest["files"][name] = hashlib.sha256(recipe.read_bytes()).hexdigest()
     manifest_path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="toolchain or checksum database mismatch"):
         PINS.check_service_builds(service_tree, images)
 
 
-@pytest.mark.parametrize("version", ["go1.26.12", "1.26.12", "v1.26.12"])
+@pytest.mark.parametrize("version", ["go1.27.5", "1.27.5", "v1.27.5"])
 def test_go_standard_library_inventory_uses_one_semantic_version(version):
-    assert SCAN.package_key(f"pkg:golang/stdlib@{version}") == ("golang", "stdlib", "v1.26.12")
+    assert SCAN.package_key(f"pkg:golang/stdlib@{version}") == ("golang", "stdlib", "v1.27.5")
 
 
 def test_service_sbom_retains_entire_go_and_os_inventory():
-    purls = ["pkg:apk/alpine/libcrypto3@3.5.10-r0", "pkg:golang/stdlib@go1.26.12",
+    purls = ["pkg:apk/alpine/libcrypto3@3.5.10-r0", "pkg:golang/stdlib@go1.27.5",
              "pkg:golang/golang.org/x/crypto@v0.55.0"]
     sbom = {"packages": [{"externalRefs": [{"referenceType": "purl", "referenceLocator": p}]} for p in purls]}
     sbom["packages"][1]["name"] = "stdlib"

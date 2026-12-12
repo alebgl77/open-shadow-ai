@@ -1,10 +1,9 @@
 # Maintained service recipe 6
 
-These recipes preserve PostgreSQL 16.15, Redis 7.4.11, ClickHouse 25.8.33.6,
+These recipes use PostgreSQL 16.16, Redis 7.4.11, ClickHouse 25.8.33.6,
 gosu 1.19, node_exporter 1.12.1 and Prometheus 3.15.0. They replace the final
-executables or OpenSSL/zlib libraries that the mandatory security gate found
-vulnerable. They are maintained project builds, not new releases from those
-publishers.
+executables and Alpine packages flagged by the mandatory security gate.
+The project maintains these builds independently of publisher releases.
 
 Sources are bound to the official release commits and SHA256 bytes in
 `manifest.json`. gosu and node_exporter use the GitHub release archive of the
@@ -15,14 +14,14 @@ v3.15.0, commit 5241a27f): `go mod download` fetches it through
 `h1:` hash, and the recipe additionally compares the reported hash, the
 reported origin commit and the zip's SHA256 bytes with the manifest before
 unpacking it. The module zip is the complete release tree without nested
-modules; it does not contain the generated web UI. Go 1.26.12 is the official
+modules; it does not contain the generated web UI. Go 1.27.5 is the official
 multiarch image recorded in `requirements/images.json`; automatic toolchain
 downloads are disabled. `go.mod`, `go.sum` and `modules.txt` fix the module
 graph. Go verifies downloads through `proxy.golang.org` and `sum.golang.org`,
 verifies the module cache, checks the complete selected graph and builds with
 `-mod=readonly`, `CGO_ENABLED=0`, `-trimpath` and `-buildvcs=false`.
 
-Recipe 6 uses Go 1.26.12 and refreshes the Alpine packages after older
+Recipe 6 uses Go 1.27.5 and refreshes the Alpine packages after older
 revisions left the public repositories. The node_exporter and Prometheus
 graphs select x/net 0.64.0, x/crypto 0.60.0, x/sys 0.50.0, x/text 0.44.0,
 x/sync 0.25.0 and x/term 0.48.0. The complete module inventories also
@@ -30,6 +29,12 @@ track x/mod 0.42.0 and x/tools 0.52.0. Prometheus updates
 github.com/klauspost/compress from 1.20.0 to 1.20.2. The gosu graph stays
 unchanged. All five local image tags and recipe labels advance together.
 ClickHouse uses Alpine 3.24 musl and musl-utils 1.2.6-r3.
+
+The PostgreSQL 16.16 base supplies gosu 1.20. Its inherited environment
+variable `GOSU_VERSION=1.20` describes the publisher layer. The maintained
+recipe replaces the executable with gosu 1.19 rebuilt from the reviewed
+source and verifies the actual `gosu --version` output and privilege drop.
+Use the binary and its build evidence to identify the installed version.
 
 ## Historical recipes 2 and 3
 
@@ -97,13 +102,19 @@ Every APK has an independent SHA256 pin and an official RSA signature.
 `apk add --no-network` still verifies that signature against the base image's
 trusted keys. No global upgrade or untrusted-package option is used.
 
-PostgreSQL and ClickHouse install zlib 1.4-r0 from Alpine 3.24.
+PostgreSQL, ClickHouse and the frontend install zlib 1.4-r0 from Alpine 3.24.
 Redis installs zlib 1.4-r0 from Alpine 3.21. The manifest pins each native
 archive by architecture, SHA256 and size. Both branches retain the fix
 for CVE-2026-85091. Native builds must verify the official APK
 signatures, exact installed version and bound final-runtime scans before
 remediation is established. Local archive/hash checks do not verify a
 signature or prove the rebuilt image is free of the advisory.
+
+PostgreSQL, ClickHouse and the frontend install BusyBox 1.37.0-r32 from
+Alpine 3.24. Redis uses BusyBox 1.37.0-r15 from Alpine 3.21. The matching
+`busybox-binsh` and `ssl_client` packages are updated alongside `busybox`
+for CVE-2026-140044. All three packages must pass the same native
+signature, version and archive checks.
 
 gosu, node_exporter and Prometheus are Apache-2.0 licensed. Their unmodified
 publisher LICENSE files (and Prometheus's NOTICE) are retained here and copied

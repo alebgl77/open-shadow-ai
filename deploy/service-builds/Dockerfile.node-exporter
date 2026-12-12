@@ -1,8 +1,8 @@
 # Maintained recipe 6: pinned release source, toolchain and readonly module graph.
-FROM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS build
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOENV=off GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOFLAGS=-mod=readonly GOTELEMETRY=off
-RUN test "$(go version | cut -d ' ' -f 3)" = go1.26.12 \
+RUN test "$(go version | cut -d ' ' -f 3)" = go1.27.5 \
     && wget -O /tmp/source.tar.gz https://codeload.github.com/prometheus/node_exporter/tar.gz/6044da783597cc3b57aef7580ddcdcff58a4ee99 \
     && echo 'cfec7478aa9bfd011f29df084584b7c7b68dfef85a24d28e9d6d5f88224f83c3  /tmp/source.tar.gz' | sha256sum -c - \
     && tar -xzf /tmp/source.tar.gz --strip-components=1 -C /src \
@@ -27,5 +27,5 @@ LABEL io.shadai.maintenance.recipe="6" \
       io.shadai.maintenance.component="node-exporter" \
       io.shadai.maintenance.version="v1.12.1-shadai.6" \
       io.shadai.maintenance.source="6044da783597cc3b57aef7580ddcdcff58a4ee99" \
-      io.shadai.maintenance.toolchain="go1.26.12"
+      io.shadai.maintenance.toolchain="go1.27.5"
 RUN /bin/node_exporter --version

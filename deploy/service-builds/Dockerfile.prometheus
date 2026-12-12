@@ -1,8 +1,8 @@
 # Maintained recipe 6: pinned release source, toolchain and readonly module graph.
-FROM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS build
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOENV=off GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOFLAGS=-mod=readonly GOTELEMETRY=off
-RUN test "$(go version | cut -d ' ' -f 3)" = go1.26.12 \
+RUN test "$(go version | cut -d ' ' -f 3)" = go1.27.5 \
     && go mod download -json github.com/prometheus/prometheus@v0.315.0 > /tmp/source.json \
     && grep -F '"Sum": "h1:sFGZWmC2Hk9N1NBJGCnXYZb5hyLCq8yuAMoEjLAg6ac=",' /tmp/source.json \
     && grep -F '"Hash": "5241a27fe3c6983549fccc32f6e65917408c63cd",' /tmp/source.json \
@@ -41,5 +41,5 @@ LABEL io.shadai.maintenance.recipe="6" \
       io.shadai.maintenance.component="prometheus" \
       io.shadai.maintenance.version="v3.15.0-shadai.6" \
       io.shadai.maintenance.source="5241a27fe3c6983549fccc32f6e65917408c63cd" \
-      io.shadai.maintenance.toolchain="go1.26.12"
+      io.shadai.maintenance.toolchain="go1.27.5"
 RUN /bin/prometheus --version && /bin/promtool --version
