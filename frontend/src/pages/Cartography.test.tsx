@@ -85,6 +85,27 @@ describe('cartography route evidence and permissions', () => {
     expect(source.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText('Connected relationships')).toBeTruthy()
   })
+  it('distinguishes hostnames for parallel relationships and tracks the selected evidence in list view', async () => {
+    const get = serve(), original = get.getMockImplementation()!
+    const items = [relations.items[0], { ...relations.items[0], domain: 'api.example.test' }]
+    get.mockImplementation((url, config) => url?.startsWith('/network/relations')
+      ? Promise.resolve({ data: { ...relations, items, total_observations: 82, represented_observations: 82, total_relations: 2, represented_relations: 2 } })
+      : original(url, config))
+    mount(); await screen.findByText(event.event_id)
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }))
+    const table = within(screen.getByRole('table'))
+    const first = table.getByText('ai.example.test').closest('tr')!
+    const second = table.getByText('api.example.test').closest('tr')!
+    expect(first.getAttribute('data-selected')).toBe('true')
+    fireEvent.click(within(second).getByRole('button', { name: 'Inspect relationship' }))
+    expect(first.getAttribute('data-selected')).toBe('false')
+    expect(second.getAttribute('data-selected')).toBe('true')
+    expect(within(second).getByRole('button', { name: 'Inspect relationship', current: true })).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: 'Evidence detail' })).getByText('api.example.test')).toBeTruthy()
+    fireEvent.click(within(second).getByRole('button', { name: 'Reviewed service' }))
+    expect(table.getAllByRole('button', { name: 'Reviewed service', pressed: true })).toHaveLength(2)
+    expect(table.queryByRole('button', { name: 'Inspect relationship', current: true })).toBeNull()
+  })
   it('shows only genuine installation evidence and links only a reported detection ID', async () => {
     serve([installation]); mount()
     const detail = await screen.findByRole('complementary', { name: 'Evidence detail' })

@@ -118,22 +118,63 @@ function CartographyWorkspace({ scope }: { scope: readonly [string, number, stri
     {inventory.isError && <ErrorAlert message={tr('The extension inventory is unavailable. No sample data has been substituted.')} onRetry={() => void inventory.refetch()}/>}
     {catalog.isError && <p role="status" className="cart-note">{tr('Service labels are unavailable. Observed hostnames are still shown.')}</p>}
     {unavailable && <p className="cart-note" role="status">{tr('3D is unavailable on this device. All relationships and evidence remain available in the list.')}</p>}
+    {graph.omittedEdges > 0 && <p className="cart-note cart-limit" role="status">{tr('Graph display is bounded to 160 nodes and 320 relationships.')} {tr('{count} loaded relationships omitted from the graph', { count: formatNumber(graph.omittedEdges) })}</p>}
     <div className={`cart-workspace ${selection ? 'cart-has-detail' : ''}`}>
       <section className="cart-visual" aria-label={tr('Cartography graph')}>
         <div className="cart-visual-top"><span className="eyebrow">{tr('Observed relationships')}</span><span>{tr('{count} represented observations', { count: formatNumber(graph.representedObservations) })} · {tr('{count} represented installations', { count: formatNumber(graph.representedInstallations) })}</span></div>
         {pending && <p className="cart-loading" role="status">{tr('Loading cartography…')}</p>}
-        {!pending && !graph.edges.length ? <div className="cart-empty"><Network size={34}/><h2>{tr('No relationships in this selection')}</h2><p>{tr('An empty result does not establish the absence of network activity or AI use.')}</p></div> : view === '3d' ? <Suspense fallback={<p className="cart-loading" role="status">{tr('Loading 3D scene…')}</p>}><Scene graph={graph} selection={selection} onSelect={choose} onUnavailable={onUnavailable} labels={labels}/></Suspense> : <div className="cart-table-scroll"><table className="cart-table"><caption className="sr-only">{tr('Observed relationships')}</caption><thead><tr><th>{tr('Source')}</th><th>{tr('AI tool / service')}</th><th>{tr('Evidence type')}</th><th>{tr('Trace')}</th></tr></thead><tbody>{graph.edges.map(edge => <tr key={edge.id}><td><button onClick={() => choose({ kind: 'node', id: edge.source })}>{labels.get(edge.source)}</button><small>{tr(graph.nodes.find(node => node.id === edge.source)?.kind === 'host' ? 'Reported host label' : 'Source address')}</small></td><td><button onClick={() => choose({ kind: 'node', id: edge.target })}>{labels.get(edge.target)}</button></td><td>{tr(edge.kind === 'network' ? 'Network observation' : 'Reported installation')}{edge.network && <small>{edge.network.protocol} · {formatNumber(edge.network.observations)}</small>}</td><td><button onClick={() => choose({ kind: 'edge', id: edge.id })}>{tr('Inspect relationship')}</button></td></tr>)}</tbody></table></div>}
+        {!pending && !graph.edges.length ? <div className="cart-empty"><Network size={34}/><h2>{tr('No relationships in this selection')}</h2><p>{tr('An empty result does not establish the absence of network activity or AI use.')}</p></div> : view === '3d' ? <Suspense fallback={<p className="cart-loading" role="status">{tr('Loading 3D scene…')}</p>}><Scene graph={graph} selection={selection} onSelect={choose} onUnavailable={onUnavailable} labels={labels}/></Suspense> : <RelationshipTable graph={graph} labels={labels} selection={selection} choose={choose}/>}
         <ul className="cart-legend" aria-label={tr('Graph legend')}>{(['ip', 'host', 'service', 'unmatched'] as const).map(type => <li key={type}><i data-kind={type}/>{tr(type === 'ip' ? 'Source IP' : type === 'host' ? 'Reported host label' : type === 'service' ? 'Catalog service' : 'Unidentified host / extension')}</li>)}</ul>
       </section>
       {selection && <Detail key={`${selection.kind}:${selection.id}:${hours}:${protocol || ''}`} graph={graph} selection={selection} labels={labels} hours={hours} prefix={prefix} guard={guard} choose={choose} close={() => { setSelection(null); setClosed(true) }} />}
     </div>
     <Radars protocols={radars.protocols} families={radars.families} network={network.isError ? undefined : network.data} catalog={catalog.isSuccess ? catalog.data.items : undefined} catalogCapped={!!catalog.data?.capped} networkLoading={network.isPending} catalogLoading={catalog.isPending} selected={radarAxis} onSelect={chooseAxis} onClose={closeRadar} onInspect={inspectRadar} focusedKey={radarAxis && radarFocus ? relationKey(radarFocus.row) : undefined}
       detail={radarAxis && radarFocus && focusedGraph && <Detail key={`radar:${relationKey(radarFocus.row)}:${radarFocus.selection.kind}:${radarFocus.selection.id}:${hours}:${protocol || ''}`} graph={focusedGraph} selection={radarFocus.selection} labels={focusedLabels} hours={hours} prefix={prefix} guard={guard} isolated choose={value => { if (value) setRadarFocus({ ...radarFocus, selection: value }) }} close={closeRadarFocus} />}/>
-    {graph.omittedEdges > 0 && <p className="cart-note" role="status">{tr('Graph display is bounded to 160 nodes and 320 relationships.')} {tr('{count} loaded relationships omitted from the graph', { count: formatNumber(graph.omittedEdges) })}</p>}
     {(network.data?.truncated || inventory.data?.truncated) && <p className="cart-note" role="status">{network.data?.truncated && tr('Server relation limit reached.')}{' '}{inventory.data?.truncated && tr('Inventory page limit reached.')}{' '}{tr('Search, category and relationship filters apply to loaded evidence. Change the window or protocol to request another network selection.')}{' '}<Link to={`/network?hours=${hours}${protocol ? `&protocol=${protocol}` : ''}`} className="text-accent">{tr('Open network observations')}</Link>{' · '}<Link to="/extensions?view=inventory" className="text-accent">{tr('Open the complete inventory')}</Link></p>}
     <p className="cart-note">{network.data && !network.isError && tr('Server returned {represented} of {total} network relationships.', { represented: formatNumber(network.data.represented_relations), total: formatNumber(network.data.total_relations) })}{' '}{inventory.data && !inventory.isError && tr('Loaded {represented} of {total} retained installations.', { represented: formatNumber(inventory.data.items.length), total: formatNumber(inventory.data.total) })}{' '}{tr('Visible source groups: {ips} IP labels and {hosts} reported host labels.', { ips: formatNumber(graph.nodes.filter(node => node.kind === 'ip').length), hosts: formatNumber(graph.nodes.filter(node => node.kind === 'host').length) })}</p>
     <details className="cart-disclosure"><summary><Info size={14}/>{tr('Coverage and interpretation')}</summary><div><p>{textLabel(NETWORK_NOTICE)}</p><p>{tr('Host labels are grouped within each collector. They are not guaranteed to represent unique physical devices, and they are never joined to source IPs.')}</p><p>{tr('Installation is presence evidence, not usage. Inventory covers retained endpoint reports, independently of the network observation window.')}</p><p>{tr('A source file or log line is not retained by this API. Models, people, prompts and risk are unknown here.')}</p><p>{tr('Graph shows {observations} of {totalObservations} network observations and {installations} of {totalInstallations} retained installations.', { observations: formatNumber(graph.representedObservations), totalObservations: network.isError ? '—' : formatNumber(network.data?.total_observations || 0), installations: formatNumber(graph.representedInstallations), totalInstallations: inventory.isError ? '—' : formatNumber(inventory.data?.total || 0) })}</p>{inventory.data?.identity && <p>{tr('Identity retention: {days} days', { days: formatNumber(inventory.data.identity.days) })}</p>}{catalog.data?.capped && <p>{tr('Catalog labels cover at most 500 entries. Unloaded service IDs are shown verbatim.')}</p>}<ul>{network.data?.limitations.map((limitation, index) => <li key={index}>{textLabel(limitation)}</li>)}</ul></div></details>
     <details className="cart-accessible"><summary>{tr('Select a node with the keyboard')}</summary><ul>{graph.nodes.map(node => <li key={node.id}><button aria-pressed={selection?.kind === 'node' && selection.id === node.id} onClick={() => choose({ kind: 'node', id: node.id })}><i data-kind={node.kind}/>{labels.get(node.id)}<small>{tr(node.kind === 'ip' ? 'Source IP' : node.kind === 'host' ? 'Reported host label' : node.kind === 'service' ? 'Catalog service' : 'Unidentified host / extension')}</small></button></li>)}</ul></details>
+  </div>
+}
+
+function RelationshipTable({ graph, labels, selection, choose }: {
+  graph: Graph
+  labels: Map<string, string>
+  selection: Selection
+  choose: (value: Selection) => void
+}) {
+  const { tr, formatNumber } = useI18n()
+  return <div className="cart-table-scroll">
+    <table className="cart-table">
+      <caption className="sr-only">{tr('Observed relationships')}</caption>
+      <thead><tr>
+        <th scope="col">{tr('Source')}</th>
+        <th scope="col">{tr('AI tool / service')}</th>
+        <th scope="col">{tr('Evidence type')}</th>
+        <th scope="col">{tr('Trace')}</th>
+      </tr></thead>
+      <tbody>{graph.edges.map(edge => {
+        const source = selection?.kind === 'node' && selection.id === edge.source
+        const target = selection?.kind === 'node' && selection.id === edge.target
+        const selected = selection?.kind === 'edge' && selection.id === edge.id
+        const hostname = edge.network && (edge.network.domain || tr('Hostname not observed'))
+        return <tr key={edge.id} data-selected={source || target || selected}>
+          <td>
+            <button aria-pressed={source} onClick={() => choose({ kind: 'node', id: edge.source })}>{labels.get(edge.source)}</button>
+            <small>{tr(edge.kind === 'installation' ? 'Reported host label' : 'Source address')}</small>
+          </td>
+          <td>
+            <button aria-pressed={target} onClick={() => choose({ kind: 'node', id: edge.target })}>{labels.get(edge.target)}</button>
+            {hostname && hostname !== labels.get(edge.target) && <small>{hostname}</small>}
+          </td>
+          <td>
+            {tr(edge.kind === 'network' ? 'Network observation' : 'Reported installation')}
+            {edge.network && <small>{edge.network.protocol} · {formatNumber(edge.network.observations)}</small>}
+          </td>
+          <td><button aria-current={selected} onClick={() => choose({ kind: 'edge', id: edge.id })}>{tr('Inspect relationship')}</button></td>
+        </tr>
+      })}</tbody>
+    </table>
   </div>
 }
 
