@@ -55,6 +55,7 @@ def frozen_matcher(directory):
         if len(data) > 1048576 or total > 16 * 1048576:
             raise QualificationError("Catalog exceeds byte budget")
         entry = CatalogYAMLEntry.model_validate(yaml.safe_load(data))
+        bounded_text(entry.id, 100)
         if entry.id in seen:
             raise QualificationError("Frozen catalog contains duplicate item identifiers")
         seen.add(entry.id)

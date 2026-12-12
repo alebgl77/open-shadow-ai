@@ -20,9 +20,12 @@ def summarize(report, revision):
     evidence = report["evidence"]
     scenario, = report["scenarios"]
     if not (
-        report["scope"] == "disposable_lab" and evidence["laboratory_only"] is True
-        and report["profile_sha256"] == profile_hash and report["exit_code"] == 0 and not report["missing_evidence"]
-        and scenario["scenario"] == "baseline" and scenario["executed"] is True and scenario["status"] == "passed"
+        type(report["schema"]) is int and report["schema"] == 1
+        and report["scope"] == "disposable_lab" and evidence["laboratory_only"] is True
+        and "failure" not in evidence and report["profile_sha256"] == profile_hash
+        and type(report["exit_code"]) is int and report["exit_code"] == 0 and report["missing_evidence"] == []
+        and scenario["scenario"] == "baseline" and scenario["required"] is True
+        and scenario["executed"] is True and scenario["status"] == "passed"
         and re.fullmatch("[0-9a-f]{40}", revision) and evidence["source"]["revision"] == revision
     ):
         raise ValueError("Expected a complete disposable baseline from this checkout")
@@ -36,7 +39,8 @@ def summarize(report, revision):
     if (
         profile["load"]["total_events"] != 100_000
         or any(type(value) is not int or value != 100_000 for value in counts.values())
-        or load["cancelled"] is not False or len(ids) != 100_000
+        or type(load["schema"]) is not int or load["schema"] != 1 or load["case"] != "baseline"
+        or load["cancelled"] is not False or type(ids) is not list or len(ids) != 100_000
         or len({UUID(value) for value in ids}) != 100_000
         or any(verification[key] != [] for key in ("missing", "missing_receipts", "missing_correlations"))
     ):
@@ -44,6 +48,8 @@ def summarize(report, revision):
     rows = verification["physical_rows"]
     if type(rows) is not int or rows < counts["persisted"]:
         raise ValueError("Physical row count is incomplete")
+    if verification["end_to_end_latency_provenance"] != "lab shared-host clock event scheduled emission to PG receipt":
+        raise ValueError("Unexpected latency measurement")
     timing = {
         "sender_elapsed_seconds": load["elapsed_seconds"],
         "http_p95_seconds": load["http_latency_p95_seconds"],

@@ -66,7 +66,8 @@ def benchmark(catalog):
     """Resolve each event once, then compare two triage choices on identical evidence."""
     matcher, hashes = frozen_matcher(catalog)
     digest = hashlib.sha256()
-    coverage, observed, immediate = Counter(), Counter(), Counter()
+    coverage = Counter(attribution_errors=0, unknown_truth=0, labelled=0, port_only_for_review=0)
+    observed, immediate = Counter(), Counter()
     families = defaultdict(Counter)
     started = perf_counter()
     for family, event, truth, expected in benchmark_cases.cases():

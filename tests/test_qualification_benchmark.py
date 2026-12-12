@@ -10,11 +10,17 @@ import pytest
 
 from shadai.models.event import CanonicalEvent
 from shadai.qualification import benchmark, benchmark_cases
-from shadai.qualification.schemas import canonical_bytes, load_profile
+from shadai.qualification.schemas import QualificationError, canonical_bytes, load_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "catalog/builtin"
 PROFILE = ROOT / "deploy/qualification/profiles/lab-100k.json"
+
+
+def test_frozen_catalog_rejects_an_empty_attribution(tmp_path):
+    (tmp_path / "empty.yaml").write_text("id: ''\ncanonical_name: Empty\ncategory: test\n")
+    with pytest.raises(QualificationError):
+        benchmark.frozen_matcher(tmp_path)
 
 
 def test_replay_labels_are_explicit_and_independent(monkeypatch):
@@ -72,6 +78,7 @@ def test_public_load_report_rejects_missing_or_unrelated_evidence():
     sha = "a" * 40
     ids = [str(UUID(int=i)) for i in range(100_000)]
     load = {
+        "schema": 1, "case": "baseline",
         "accepted_scoped_ids": ids, "attempted": len(ids), "accepted": len(ids),
         "cancelled": False, "elapsed_seconds": 999.4, "http_latency_p95_seconds": 0.1,
     }
@@ -79,13 +86,15 @@ def test_public_load_report_rejects_missing_or_unrelated_evidence():
         "expected_logical_events": len(ids), "persisted": len(ids), "receipts": len(ids),
         "correlation_receipts": len(ids), "unique_physical_ids": len(ids),
         "physical_rows": len(ids) + 1, "end_to_end_latency_p95_seconds": 2.5,
+        "end_to_end_latency_provenance": "lab shared-host clock event scheduled emission to PG receipt",
         "missing": [], "missing_receipts": [], "missing_correlations": [],
     }
     scenario = {
-        "scenario": "baseline", "status": "passed", "executed": True,
+        "scenario": "baseline", "status": "passed", "executed": True, "required": True,
         "measurements": {"load": load, "verification": verification},
     }
     report = {
+        "schema": 1,
         "evidence": {"laboratory_only": True, "source": {"revision": sha}},
         "profile_sha256": hashlib.sha256(canonical_bytes(profile)).hexdigest(),
         "scope": "disposable_lab", "scenarios": [scenario], "missing_evidence": [], "exit_code": 0,
@@ -96,6 +105,15 @@ def test_public_load_report_rejects_missing_or_unrelated_evidence():
     assert ids[0] not in json.dumps(public)
     with pytest.raises(ValueError):
         summary.summarize(report, "b" * 40)
+    for record, key, invalid in (
+        (report, "exit_code", False), (report, "schema", True), (report, "missing_evidence", None),
+        (scenario, "required", False), (load, "case", "other"),
+        (verification, "end_to_end_latency_provenance", "other"),
+    ):
+        original, record[key] = record[key], invalid
+        with pytest.raises(ValueError):
+            summary.summarize(report, sha)
+        record[key] = original
     verification["missing_correlations"] = [ids[0]]
     with pytest.raises(ValueError):
         summary.summarize(report, sha)
