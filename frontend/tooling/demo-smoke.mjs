@@ -19,6 +19,11 @@ async function checkLayout(page, name) {
     elements.filter(el => el.scrollWidth > el.clientWidth + 1)
       .map(el => [el.tagName, el.scrollWidth, el.clientWidth]))
   if (output) await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled' })
+  if (overflow.length) {
+    console.log('Overflowing elements', await page.locator('main *').evaluateAll(nodes => nodes
+      .filter(el => el.getBoundingClientRect().right > window.innerWidth && !el.closest('table'))
+      .map(el => [el.tagName, el.getAttribute('class'), el.clientWidth, el.scrollWidth]).slice(0, 12)))
+  }
   expect(overflow, name + ' horizontal overflow').toEqual([])
 }
 

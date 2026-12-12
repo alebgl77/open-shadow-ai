@@ -91,7 +91,7 @@ export default function Dashboard() {
         {queue.isError ? <ErrorAlert message={tr('Review queue unavailable')} onRetry={queue.refetch}/> :
           queue.isPending ? <p className="p-5 text-sm text-slate-400">{tr('Loading review queue…')}</p> :
           !queue.data.items.length ? <p className="px-5 pb-7 text-sm text-slate-400">{tr('No new findings to review. Coverage depends on connected sources.')}</p> :
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm" aria-label={tr('Your review queue')}>
               <thead className="bg-surface-950/40 text-left text-[11px] uppercase tracking-wide text-slate-400">
                 <tr>
@@ -130,7 +130,7 @@ export default function Dashboard() {
         <section className="stat-card">
           <h2 className="text-sm font-medium">{tr('Source-reported models')}</h2>
           <p className="mt-1 mb-4 text-xs text-slate-400">{tr('Names supplied by observed telemetry, not independently verified model provenance.')}</p>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-xs" aria-label={tr('Source-reported models')}>
               <thead className="text-left text-slate-400">
                 <tr>

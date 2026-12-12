@@ -111,7 +111,7 @@ describe('matching discovery results', () => {
       fireEvent.change(screen.getByRole('combobox', { name: 'Risk' }), { target: { value: 'high' } })
     } else fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('status').textContent).toBe('Updating results…')
-    expect(screen.getByRole('link', { name: 'Old tool' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Old tool' }).getAttribute('aria-disabled')).toBe('true')
     for (const name of ['Export page', 'Export all']) {
       const button = screen.getByRole('button', { name }) as HTMLButtonElement
       expect(button.disabled).toBe(true)

@@ -275,7 +275,7 @@ export default function DiscoveryList() {
 
       {!isLoading && !isError && (
         <div className="bg-surface-800 border border-surface-600/30 rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table aria-label={tr("Discoveries")} aria-busy={isFetching} className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-600/30 text-left text-xs text-slate-400 uppercase tracking-wider">
@@ -306,7 +306,7 @@ export default function DiscoveryList() {
                 )}
                 {data?.items.map((d) => (
                   <tr key={d.detection_id} className="data-row cursor-pointer group" onClick={event => {
-                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+                    if (isPlaceholderData || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
                     navigate(`/discoveries/${d.detection_id}`, { state: detailState })
                   }}>
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -314,7 +314,8 @@ export default function DiscoveryList() {
                         className="rounded-sm bg-surface-900 border-surface-600" />
                     </td>
                     <td className="px-4 py-3">
-                      <Link to={`/discoveries/${d.detection_id}`} state={detailState} onClick={e => e.stopPropagation()}
+                      <Link to={`/discoveries/${d.detection_id}`} state={detailState} aria-disabled={isPlaceholderData || undefined}
+                        onClick={e => { e.stopPropagation(); if (isPlaceholderData) e.preventDefault() }}
                         className="font-medium text-slate-100 group-hover:text-accent transition-colors">{d.entity_name}</Link>
                     </td>
                     <td className="px-4 py-3"><EntityTypeBadge entityType={d.entity_type} showLabel={false} /></td>
