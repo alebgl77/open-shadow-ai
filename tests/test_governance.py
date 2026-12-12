@@ -3,17 +3,20 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import inspect
+from sqlalchemy import inspect, select
 from starlette.requests import Request
+from test_evidence_privacy import evidence_sessions as evidence_sessions
 
-from shadai.api.governance import create_governance, update_governance
+from shadai.api.governance import create_governance, list_governance, update_governance
 from shadai.engine.correlator import Correlator
 from shadai.engine.governance import apply_policy, rescore_classification
+from shadai.models.audit import AuditLogORM
 from shadai.models.catalog import CatalogItemRead
+from shadai.models.detection import DetectionORM
 from shadai.models.event import CanonicalEvent
 from shadai.models.governance import GovernanceCreate, GovernanceORM, GovernanceUpdate
 
@@ -37,7 +40,9 @@ async def test_governance_date_audit_is_json_serializable_and_cascade_uses_catal
     )
     detection = sample_detection()
     session.execute.return_value = SimpleNamespace(
-        scalar_one_or_none=lambda: policy, scalars=lambda: SimpleNamespace(all=lambda: [detection])
+        one=lambda: (now, None),
+        scalar_one_or_none=lambda: policy,
+        scalars=lambda: SimpleNamespace(all=lambda: [detection]),
     )
 
     async def flush():
@@ -71,6 +76,57 @@ async def test_governance_date_audit_is_json_serializable_and_cascade_uses_catal
     assert any(
         "SELECT detections" in sql and "detections.catalog_item_id" in sql and "FOR UPDATE" in sql for sql in statements
     )
+
+
+async def test_catalog_precedence_survives_ties_expiration_and_replayed_updates(evidence_sessions):
+    now = datetime.now(UTC)
+    earlier = now - timedelta(days=1)
+    admin = SimpleNamespace(user_id=uuid4(), username="admin")
+
+    def policy(key, *, target="sample", kind="catalog_item", created=now, updated=now, expiry=None):
+        return GovernanceORM(
+            governance_id=UUID(int=key),
+            target_type=kind,
+            target_id=target,
+            org_classification="sanctioned",
+            created_by=admin.user_id,
+            approved_until=expiry,
+            created_at=created,
+            updated_at=updated,
+        )
+
+    async with evidence_sessions.begin() as session:
+        session.add_all([
+            policy(1),
+            policy(2, expiry=earlier),
+            policy(3, created=earlier),
+            policy(4, target="other"),
+            policy(5, kind="group"),
+            policy(6, created=earlier + timedelta(hours=1), updated=earlier + timedelta(hours=1)),
+        ])
+
+    async with evidence_sessions() as session:
+        policies = await list_governance(session=session)
+        assert [(p.governance_id.int, p.is_latest_for_target) for p in policies] == [
+            (5, None), (4, True), (2, True), (1, False), (3, False), (6, False)
+        ]
+        assert policies[2].approval_status == "expired"
+
+    item = CatalogItemRead(catalog_item_id="sample", canonical_name="Sample", category="ai_platform")
+    detection_id = await Correlator(evidence_sessions).upsert_detection(
+        CanonicalEvent(source_type="endpoint", timestamp=now), item, "process_name", 0.9
+    )
+    request = Request({"type": "http", "headers": []})
+    for body in (GovernanceUpdate(), GovernanceUpdate(org_classification="sanctioned")):
+        async with evidence_sessions.begin() as session:
+            result = await update_governance(UUID(int=1), body, request, admin, session)
+            assert result.is_latest_for_target is None
+            detection = await session.get(DetectionORM, detection_id)
+            assert detection.governance_id == UUID(int=2)
+            assert detection.classification == "unknown"
+
+    async with evidence_sessions() as session:
+        assert list(await session.scalars(select(AuditLogORM.action))) == ["update_governance"] * 2
 
 
 def sample_detection():
@@ -282,6 +338,9 @@ async def test_date_only_update_reloads_concurrent_classification_under_lock(mon
 
     async def execute(statement, *args):
         sql = str(statement)
+        if "clock_timestamp" in sql:
+            calls.append("timestamp")
+            return SimpleNamespace(one=lambda: (now - timedelta(seconds=1), now))
         if "FROM governance" in sql:
             calls.append("initial_read")
             initially_read.set()
@@ -316,7 +375,9 @@ async def test_date_only_update_reloads_concurrent_classification_under_lock(mon
         concurrent_classification_writer(),
     )
     assert response.org_classification == detection.classification == "unsanctioned"
-    assert calls.index("lock_acquired") < calls.index("refresh") < calls.index("select_detections")
+    assert response.updated_at == now + timedelta(microseconds=1)
+    assert calls.index("lock_acquired") < calls.index("refresh") < calls.index("timestamp")
+    assert calls.index("timestamp") < calls.index("select_detections")
     assert detection.total_events_count == 1
 
 

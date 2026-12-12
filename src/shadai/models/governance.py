@@ -30,6 +30,11 @@ class GovernanceORM(Base, TimestampMixin):
     approved_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
 
+    @classmethod
+    def latest_first(cls):
+        """One precedence rule for the console and correlation, including legacy ties."""
+        return cls.updated_at.desc(), cls.created_at.desc(), cls.governance_id.desc()
+
     @property
     def approval_status(self) -> str:
         expiry = self.approved_until
@@ -68,6 +73,7 @@ class GovernanceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     approval_status: str = "active"
+    is_latest_for_target: bool | None = None
     governance_id: uuid.UUID
     target_type: str
     target_id: str

@@ -1,6 +1,7 @@
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios'
 import { ANTI_HR_NOTICE, DETECTION_SORT_COLUMNS, type Detection, type TimelineEntry } from './detections'
-import type { Governance, CatalogItem } from '@/types'
+import type { CatalogItem } from '@/types'
+import { demoApproval, demoPolicies, resetPolicies } from './demoGovernance'
 import { csvCell } from '@/lib/export'
 import { NETWORK_PROTOCOLS, type NetworkEvent, type NetworkProtocol, type NetworkRelation } from './network'
 import { CATALOG_MATCHES, ENABLED_STATES, IDENTITY_DAYS_DEFAULT, INSTALL_SOURCES, INVENTORY_SORT_COLUMNS, SORT_ORDERS, enabledState, type ExtensionInventoryItem, type ExtensionVersionChange, type InventorySortColumn, type StoredInstallSource } from './inventory'
@@ -22,6 +23,7 @@ function seedDetections(): Detection[] {
   return seeds.map(([name, type, classification, risk, confidence, users, events, source, sample, daysAgo], index) => ({
     detection_id: `demo-${index + 1}`, entity_name: name, entity_type: type, entity_category: 'AI assistant', catalog_item_id: `catalog-${index + 1}`,
     classification, shadow_ai_status: classification === 'unsanctioned' ? 'shadow_ai' : 'known', confidence_score: confidence,
+    governance_status: demoApproval(`catalog-${index + 1}`),
     confidence_level: confidence >= .9 ? 'very_high' : 'high', risk_score: risk, risk_level: risk >= 86 ? 'critical' : risk >= 71 ? 'high' : risk >= 51 ? 'medium' : risk >= 26 ? 'low' : 'info',
     first_seen_at: ago(24 * daysAgo), last_seen_at: ago(index / 8), impacted_users_count: users, impacted_devices_count: Math.max(1, users - 1), total_events_count: events,
     source_types: [source], primary_evidence: sample, evidence_bundle: {
@@ -36,9 +38,8 @@ function seedDetections(): Detection[] {
   }))
 }
 let detections = seedDetections()
-let policies: Governance[] = [{ governance_id: 'demo-policy-1', target_type: 'catalog_item', target_id: 'catalog-3', org_classification: 'sanctioned', owner: 'IT governance', exception_policy: null, enforcement_mode: 'audit', justification: 'Synthetic example of an approved organizational tool.', approved_by: 'Demo reviewer', approved_at: ago(48), approved_until: null, created_by: 'demo-reviewer', created_at: ago(48), updated_at: ago(48) }]
 const audit: Array<Record<string, unknown>> = []
-export function resetDemo() { detections = seedDetections(); policies = policies.slice(0, 1); audit.length = 0 }
+export function resetDemo() { resetPolicies(); detections = seedDetections(); audit.length = 0 }
 const catalog: CatalogItem[] = seeds.map(([name, type, , , , , , source, sample], i) => ({ catalog_item_id: `catalog-${i + 1}`, canonical_name: name, aliases: [], category: type, vendor: name, description: 'Synthetic demo catalog entry.', domains: ['dns', 'proxy'].includes(source) ? [sample] : [], processes: source === 'endpoint' ? [name.toLowerCase()] : [], url_patterns: [], extension_ids: source === 'browser' ? [sample] : [], oauth_app_ids: [], local_ports: [], local_paths: [], container_patterns: [], user_agent_patterns: [], rule_tags: [], default_trust_level: 'unknown', status: 'active', source_of_truth: 'synthetic demo', local_override: false, created_at: ago(72), updated_at: ago(2) }))
 
 const networkEvents: NetworkEvent[] = Array.from({ length: 36 }, (_, index) => {
@@ -196,7 +197,8 @@ function detectionScope(includeFalsePositives: boolean): Detection[] {
 
 function matchingDetections(params: URLSearchParams, defaultSort: keyof Detection): Detection[] {
   let items = detectionScope(params.get('include_false_positives') !== 'false').filter(d => ['classification', 'risk_level', 'confidence_level', 'entity_type', 'analyst_status'].every(key => !params.get(key) || params.get(key)!.split(',').includes(String(d[key as keyof Detection]))))
-  if (params.get('search')) items = items.filter(d => d.entity_name.toLowerCase().includes(params.get('search')!.toLowerCase()))
+  const search = params.get('search')?.toLowerCase()
+  if (search) items = items.filter(d => d.entity_name.toLowerCase().includes(search) || d.catalog_item_id?.toLowerCase().includes(search))
   const sort = (params.get('sort_by') || defaultSort) as keyof Detection
   if (!(DETECTION_SORT_COLUMNS as readonly string[]).includes(sort)) throw new Error('Invalid sort')
   const direction = params.get('sort_order') === 'asc' ? 1 : -1
@@ -324,6 +326,7 @@ export function demoRequest(method: string, input: string, body: Record<string, 
       const { analyst_status, ...changes } = body
       const reviewedAt = new Date().toISOString()
       Object.assign(found, changes, { updated_at: reviewedAt, reviewed_at: reviewedAt })
+      if (typeof changes.classification === 'string') found.governance_status = 'none'
       if (typeof analyst_status === 'string') {
         found.analyst_status = analyst_status
         if (analyst_status === 'false_positive') found.shadow_ai_status = 'false_positive'
@@ -340,8 +343,16 @@ export function demoRequest(method: string, input: string, body: Record<string, 
     return { ...item }
   }
   if (path === '/governance') {
-    if (method === 'post') policies = [...policies, { ...policies[0], ...body, governance_id: `demo-policy-${policies.length + 1}`, created_at: new Date().toISOString() } as Governance]
-    return method === 'post' ? policies[policies.length - 1] : policies
+    const result = demoPolicies(method, params, body)
+    if (!Array.isArray(result) && result.target_type === 'catalog_item') {
+      const found = detections.find(d => d.catalog_item_id === result.target_id)
+      if (found) {
+        found.governance_status = result.approval_status
+        found.classification = result.approval_status === 'expired' ? 'unknown' : result.org_classification
+        found.risk_score_stale = true
+      }
+    }
+    return result
   }
   if (path === '/settings/users') return [{ user_id: 'demo-reviewer', username: 'Demo reviewer', email: 'reviewer@example.test', role: 'admin', is_active: true, last_login_at: ago(0) }]
   if (path === '/audit/logs') return audit

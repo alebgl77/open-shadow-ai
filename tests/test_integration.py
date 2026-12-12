@@ -332,6 +332,68 @@ async def test_live_identity_migration_lifecycle_and_concurrent_provisioning(mon
         await admin_engine.dispose()
 
 
+async def test_live_policy_precedence_follows_writes_not_transaction_start():
+    """Begin the last writer first. A transaction-time timestamp would put it behind its predecessor."""
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from sqlalchemy import text
+    from starlette.requests import Request
+
+    from shadai.api.governance import create_governance, list_governance, update_governance
+    from shadai.models.audit import AuditLogORM
+    from shadai.models.catalog import CatalogItemRead
+    from shadai.models.governance import GovernanceCreate, GovernanceORM, GovernanceUpdate
+
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True, capture_output=True, text=True)
+    engine = create_async_engine(load_config().database.postgres_url)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    target = "policy-" + uuid4().hex
+    item = CatalogItemRead(catalog_item_id=target, canonical_name="Review fixture", category="ai_platform")
+    admin = SimpleNamespace(user_id=uuid4(), username="review-fixture")
+    request = Request({"type": "http", "headers": []})
+    approval = GovernanceCreate(target_type="catalog_item", target_id=target, org_classification="sanctioned")
+    expired = approval.model_copy(update={"approved_until": datetime.now(UTC) - timedelta(days=1)})
+
+    async def observe():
+        return await Correlator(sessions).upsert_detection(CanonicalEvent(), item, "domain", 0.8)
+
+    try:
+        detection_id = await observe()
+        async with sessions.begin() as last:
+            await last.scalar(text("SELECT now()"))
+            async with sessions.begin() as first:
+                previous = await create_governance(approval, request, admin, first)
+            current = await create_governance(expired, request, admin, last)
+            assert current.updated_at > previous.updated_at
+
+        async with sessions.begin() as session:
+            await update_governance(previous.governance_id, GovernanceUpdate(), request, admin, session)
+            rows = await list_governance(target_type="catalog_item", session=session)
+            assert [(r.governance_id, r.is_latest_for_target) for r in rows if r.target_id == target] == [
+                (current.governance_id, True),
+                (previous.governance_id, False),
+            ]
+            detection = await session.get(DetectionORM, detection_id)
+            assert detection.governance_id == current.governance_id and detection.classification == "unknown"
+
+        assert await observe() == detection_id
+        async with sessions.begin() as session:
+            detection = await session.get(DetectionORM, detection_id)
+            assert detection.governance_id == current.governance_id and detection.governance_status == "expired"
+            change = GovernanceUpdate(org_classification="tolerated")
+            edited = await update_governance(previous.governance_id, change, request, admin, session)
+            assert edited.updated_at > current.updated_at
+            assert detection.governance_id == edited.governance_id and detection.classification == "tolerated"
+    finally:
+        async with sessions.begin() as session:
+            await session.execute(delete(AuditLogORM).where(AuditLogORM.user_id == admin.user_id))
+            await session.execute(delete(DetectionORM).where(DetectionORM.catalog_item_id == target))
+            await session.execute(delete(CorrelationReceiptORM).where(CorrelationReceiptORM.catalog_item_id == target))
+            await session.execute(delete(GovernanceORM).where(GovernanceORM.target_id == target))
+        await engine.dispose()
+
+
 async def test_live_concurrent_notes_preserve_both_notes_and_audits(monkeypatch):
     """Exercise two HTTP writes while the first transaction holds its detection row lock."""
     from datetime import UTC, datetime

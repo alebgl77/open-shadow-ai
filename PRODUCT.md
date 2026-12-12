@@ -19,6 +19,14 @@ The primary workflow is to review observed AI signals, inspect the evidence and 
 
 Run `npm ci` and `npm run demo` in `frontend`, or open `/demo` on a running frontend. The login page also offers **Explore the demo**. Entry is always explicit. Synthetic data is never substituted after a live API failure. A persistent workspace banner and source labels distinguish the demo, and changes remain in memory until reload or reset. No credentials or network sources are needed.
 
+## Reviewing approvals
+
+Open **Policies** and select **Expired approvals to review**. In the demo, the pilot for `catalog-5` expired. The earlier approval remains visible in the full list and cannot take over. Search by target or owner to narrow the results. Selecting a catalog ID opens a partial search across discovery names and catalog IDs. Check the ID on the evidence before attributing a match.
+
+The list shows up to 25 rows at a time from the full response. The review count covers all catalog targets before text search. Refresh to check for expirations since the displayed snapshot. The console hides the review filter if an older API does not provide precedence.
+
+`GET /api/v1/governance` orders policies by descending `updated_at`, then `created_at`, then `governance_id`. Correlation uses the same order. Only the first policy per catalog target has `is_latest_for_target: true`, even when expired. Older policies return false. Other target types and single-write responses return null. An unchanged PUT is audited and leaves precedence and detection scores intact. Any actual edit to a catalog policy, including an owner change, makes it the latest decision.
+
 ## Access and limitations
 
 The browser restores a valid live session after reload using its HttpOnly cookie. The profile and CSRF token stay in memory, and session changes clear cached queries. The backend is the authority for role enforcement; frontend viewers cannot use review mutation controls. Console account and governance-policy administration use the backend API. Source ingestion is configured at deployment time; the console reports received evidence.
