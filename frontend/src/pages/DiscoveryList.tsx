@@ -3,7 +3,8 @@ import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
-import { downloadBlob, downloadCsv } from '@/lib/export'
+import { downloadCsv } from '@/lib/export'
+import { useSessionExport } from '@/lib/useSessionExport'
 import { Search, Download, ChevronUp, ChevronDown, Filter, X } from 'lucide-react'
 import { ANTI_HR_NOTICE, DETECTION_SORT_COLUMNS, HIGH_RISK_LEVELS, exportDetections, listDetections, updateDetection, type DetectionFilter, type DetectionSortColumn } from '@/api/detections'
 import RiskBadge from '@/components/badges/RiskBadge'
@@ -64,10 +65,7 @@ export default function DiscoveryList() {
   const [showFilters, setShowFilters] = useState(false)
   const [confirmExport, setConfirmExport] = useState(false)
   const canEdit = useAuthStore(s => s.user?.role === 'analyst' || s.user?.role === 'admin')
-  const exportAll = useMutation({
-    mutationFn: () => exportDetections(filters),
-    onSuccess: ({ blob, filename }) => { downloadBlob(blob, filename); setConfirmExport(false) },
-  })
+  const exportAll = useSessionExport(() => exportDetections(filters), () => setConfirmExport(false))
   useEffect(() => { setConfirmExport(false) }, [searchParams])
   // Keep unsubmitted text across sort and facet changes, but follow a linked or restored search.
   useEffect(() => { setSearchInput(filters.search ?? '') }, [filters.search])
@@ -234,7 +232,7 @@ export default function DiscoveryList() {
           <p className="text-xs text-slate-400 leading-relaxed">{textLabel(ANTI_HR_NOTICE)}{' '}{tr("The server records this export, with its filters, in the audit log.")}</p>
           <div className="flex gap-2">
             <button onClick={() => exportAll.mutate()} disabled={exportDisabled || !data?.total} className="primary-button">{exportAll.isPending ? tr("Exporting…") : tr("Confirm export")}</button>
-            <button onClick={() => setConfirmExport(false)} className="secondary-button">{tr("Cancel")}</button>
+            <button onClick={() => { exportAll.reset(); setConfirmExport(false) }} className="secondary-button">{tr("Cancel")}</button>
           </div>
           {exportAll.isError && <p role="alert" className="text-xs text-red-400">{tr("The export could not be completed. Check your role and try again.")}</p>}
         </section>

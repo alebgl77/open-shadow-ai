@@ -1,6 +1,6 @@
 import { useI18n } from '@/i18n'
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { ChevronDown, ChevronUp, Download, Info, Puzzle, Shield } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -18,7 +18,8 @@ import InstallSourceBadge from '@/components/badges/InstallSourceBadge'
 import EmptyState from '@/components/ui/EmptyState'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { CardsSkeleton, TableSkeleton } from '@/components/ui/LoadingSkeleton'
-import { downloadBlob, downloadCsv } from '@/lib/export'
+import { downloadCsv } from '@/lib/export'
+import { useSessionExport } from '@/lib/useSessionExport'
 import { useAuthStore } from '@/stores/auth'
 import type { MessageKey } from '@/i18n/messages'
 
@@ -218,10 +219,7 @@ function InventoryView() {
   })
   const [confirmExport, setConfirmExport] = useState(false)
   useEffect(() => { setConfirmExport(false) }, [params])
-  const exportAll = useMutation({
-    mutationFn: () => exportExtensionInventory(filters),
-    onSuccess: ({ blob, filename }) => { downloadBlob(blob, filename); setConfirmExport(false) },
-  })
+  const exportAll = useSessionExport(() => exportExtensionInventory(filters), () => setConfirmExport(false))
   const toggleSort = (column: InventorySortColumn) => {
     if (filters.sort_by === column) { changeFilter('sort_order', filters.sort_order === 'desc' ? 'asc' : 'desc'); return }
     const next = new URLSearchParams(params)
@@ -266,7 +264,7 @@ function InventoryView() {
       <label className="text-xs text-slate-400">{tr("Install source")}<select aria-label={tr("Install source")} className="field block mt-1" value={filters.install_source || ''} onChange={event => changeFilter('install_source', event.target.value)}><option value="">{tr("Any source")}</option>{INSTALL_SOURCES.map(source => <option key={source} value={source}>{installSourceLabel(source)}</option>)}{filters.install_source?.includes(',') && <option value={filters.install_source}>{filters.install_source.split(',').map(installSourceLabel).join(', ')}</option>}</select></label>
       <label className="text-xs text-slate-400">{tr("Catalog match")}<select aria-label={tr("Catalog match")} className="field block mt-1" value={filters.catalog_match || ''} onChange={event => changeFilter('catalog_match', event.target.value)}><option value="">{tr("Matched and unmatched")}</option><option value="matched">{tr("Catalog association")}</option><option value="unmatched">{tr("No catalog match")}</option></select></label>
       <button disabled={actionsDisabled || !rows?.items.length} onClick={exportPage} className="secondary-button"><Download className="w-4 h-4" />{tr("Export page")}</button>
-      <button disabled={actionsDisabled || !rows?.total} onClick={() => { exportAll.reset(); setConfirmExport(true) }} aria-expanded={confirmExport} aria-controls="export-inventory" className="secondary-button"><Download className="w-4 h-4" />{tr("Export all")}</button>
+      <button disabled={actionsDisabled || exportAll.isPending || !rows?.total} onClick={() => { exportAll.reset(); setConfirmExport(true) }} aria-expanded={confirmExport} aria-controls="export-inventory" className="secondary-button"><Download className="w-4 h-4" />{tr("Export all")}</button>
     </div>
 
     {confirmExport && (
@@ -275,7 +273,7 @@ function InventoryView() {
         <p className="text-xs text-slate-400 leading-relaxed">{textLabel(ANTI_HR_NOTICE)}{' '}{tr("The server records this export, with its filters, in the audit log.")}</p>
         <div className="flex gap-2">
           <button onClick={() => exportAll.mutate()} disabled={actionsDisabled || exportAll.isPending} className="primary-button">{exportAll.isPending ? tr("Exporting…") : tr("Confirm export")}</button>
-          <button onClick={() => setConfirmExport(false)} className="secondary-button">{tr("Cancel")}</button>
+          <button onClick={() => { exportAll.reset(); setConfirmExport(false) }} className="secondary-button">{tr("Cancel")}</button>
         </div>
         {exportAll.isError && <p role="alert" className="text-xs text-red-400">{tr("The export could not be completed. Check your role and try again.")}</p>}
       </section>

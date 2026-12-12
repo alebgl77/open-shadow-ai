@@ -292,6 +292,28 @@ describe('extension inventory view', () => {
     expect(screen.queryByRole('button', { name: 'Confirm export' })).toBeNull()
   })
 
+  it.each(['demo', 'another sign-in'])('discards a late inventory export after switching to %s', async target => {
+    let finish!: () => void
+    const post = vi.spyOn(client, 'post').mockImplementation(() => new Promise(resolve => {
+      finish = () => resolve({ data: new Blob(['live rows']), headers: {} })
+    }))
+    const download = vi.spyOn(downloads, 'downloadBlob').mockImplementation(() => undefined)
+    serve()
+    const { queries } = mount('/extensions?view=inventory')
+    await screen.findByText('Sider assistant')
+    fireEvent.click(screen.getByRole('button', { name: 'Export all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm export' }))
+    await waitFor(() => expect(post).toHaveBeenCalledOnce())
+
+    act(() => {
+      if (target === 'demo') useAuthStore.getState().enterDemo()
+      else useAuthStore.getState().login('new-csrf', analyst)
+    })
+    await act(async () => { finish() })
+    await waitFor(() => expect(queries.isMutating()).toBe(0))
+    expect(download).not.toHaveBeenCalled()
+  })
+
   it('keeps a safe export file name from the server disposition', async () => {
     const post = vi.spyOn(client, 'post').mockResolvedValue({ data: 'text rows', headers: new AxiosHeaders({ 'content-disposition': 'attachment; filename="../extension inventory.json"' }) })
     const result = await exportExtensionInventory({ host: 'alpha', install_source: 'store,user', page: 4, page_size: 25, sort_by: 'browser', sort_order: 'asc' })
