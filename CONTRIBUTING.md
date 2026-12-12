@@ -17,6 +17,10 @@ npm run build
 
 Python 3.12 and 3.13 are CI targets. The interface uses Node 22 in CI. The optional integration test requires disposable PostgreSQL, Redis and ClickHouse: run `docker compose --profile test run --build --rm integration-test` after bootstrap. Never point this test at production.
 
+## Browser checks
+
+From `frontend/`, run `npm test` and `npm run build`. Install the matching headless browser with `npx playwright install chromium --only-shell` (add `--with-deps` on a fresh Linux runner), then run `node tooling/demo-smoke.mjs`. An optional output directory argument saves screenshots of the synthetic workspace. The script starts a loopback-only preview and checks the dashboard and confidence filters at desktop and mobile widths in all three languages. It simulates a signed-out session and rejects unexpected API calls.
+
 ## Collector changes
 
 Document exact observed fields and permissions. Include positive, negative, malformed and duplicate fixtures. Distinguish installed/inventory from observed usage, and measured from estimated cost. Preserve event IDs on retries. Do not broaden collection of personal data without an explicit design discussion.
