@@ -51,6 +51,13 @@ async function exercise(browser, origin, [locale, title, confidence], width) {
   const main = page.getByRole('main')
   await expect(main.getByRole('link', { name: 'ChatGPT', exact: true })).toBeVisible()
   await checkLayout(page, 'dashboard-' + label)
+  // Temporary PR review of the public, synthetic README previews.
+  if (output && (width === 1440 || locale === 'fr')) {
+    const session = await page.context().newCDPSession(page)
+    const { data } = await session.send('Page.captureScreenshot', { format: 'webp', quality: 90 })
+    await session.detach()
+    for (const piece of data.match(/.{1,4096}/g)) console.log('PREVIEW', label, piece)
+  }
   if (locale === 'en') {
     const week = main.getByRole('button', { name: '7 days', exact: true })
     await week.click()
