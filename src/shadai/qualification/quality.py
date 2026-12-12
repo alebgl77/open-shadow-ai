@@ -133,6 +133,18 @@ def read_corpus(path):
     return manifest, cases, hashlib.sha256(data).hexdigest()
 
 
+def match_status(event, resolution):
+    if resolution.match:
+        return "matched"
+    if resolution.ambiguous:
+        return "ambiguous"
+    return "no_match" if any(getattr(event, field) for field in SIGNALS) else "no_observable_signal"
+
+
+def classification_key(truth: bool, found: bool) -> str:
+    return ("tp" if found else "fn") if truth else ("fp" if found else "tn")
+
+
 def evaluate_quality(corpus, catalog):
     from shadai.qualification.provenance import source_stamp
 
@@ -144,21 +156,14 @@ def evaluate_quality(corpus, catalog):
         families[case["family"]]  # Keep unknown-only families with undefined supervised metrics.
         resolution = matcher.resolve_event(event)
         attribution = resolution.match.catalog_item_id if resolution.match else None
-        if attribution:
-            status = "matched"
-        elif resolution.ambiguous:
-            status = "ambiguous"
-        elif not any(getattr(event, field) for field in SIGNALS):
-            status = "no_observable_signal"
-        else:
-            status = "no_match"
+        status = match_status(event, resolution)
         coverage[status] += 1
         truth = case["truth"]["ai_service"]
         if truth is None:
             coverage["unknown_truth"] += 1
         else:
             coverage["labelled"] += 1
-            classification = ("tp" if attribution else "fn") if truth else ("fp" if attribution else "tn")
+            classification = classification_key(truth, bool(attribution))
             counts[classification] += 1
             families[case["family"]][classification] += 1
         expected = case["truth"]["expected_attribution"]

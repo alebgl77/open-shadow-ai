@@ -15,6 +15,9 @@ def main(argv=None):
     quality.add_argument("--corpus", required=True)
     quality.add_argument("--catalog", required=True)
     quality.add_argument("--output", required=True)
+    benchmark = commands.add_parser("benchmark", help="Replay 100,000 synthetic cases without a live installation")
+    benchmark.add_argument("--catalog", required=True)
+    benchmark.add_argument("--output", required=True)
     fixture = commands.add_parser("fixture")
     fixture.add_argument(
         "action", choices=("initialize", "pipeline", "enroll", "inventory", "verify_load", "seed_pending", "physical",
@@ -37,6 +40,14 @@ def main(argv=None):
     target.add_argument("--evidence")
     args = parser.parse_args(argv)
     try:
+        if args.command == "benchmark":
+            from shadai.qualification.benchmark import benchmark
+
+            result = benchmark(args.catalog)
+            atomic_json(args.output, result)
+            print(json.dumps({key: result[key] for key in ("synthetic", "corpus_sha256", "coverage", "policies",
+                                                           "cohort", "elapsed_seconds")}, sort_keys=True))
+            return 0
         if args.command == "quality":
             from shadai.qualification.quality import evaluate_quality
 

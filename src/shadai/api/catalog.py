@@ -35,7 +35,8 @@ async def list_catalog(
 ):
     query = select(CatalogItemORM).where(CatalogItemORM.status == status)
     if search:
-        query = query.where(CatalogItemORM.canonical_name.ilike(f"%{search}%"))
+        literal = search.replace("/", "//").replace("%", "/%").replace("_", "/_")
+        query = query.where(CatalogItemORM.canonical_name.ilike(f"%{literal}%", escape="/"))
     if category:
         query = query.where(CatalogItemORM.category == category)
 

@@ -83,10 +83,11 @@ def filter_detections(
     if analyst_status:
         query = query.where(DetectionORM.analyst_status.in_(analyst_status.split(",")))
     if search:
+        literal = search.replace("/", "//").replace("%", "/%").replace("_", "/_")
         query = query.where(
             or_(
-                DetectionORM.entity_name.ilike(f"%{search}%"),
-                DetectionORM.catalog_item_id.ilike(f"%{search}%"),
+                DetectionORM.entity_name.ilike(f"%{literal}%", escape="/"),
+                DetectionORM.catalog_item_id.ilike(f"%{literal}%", escape="/"),
             )
         )
     if risk_level:
