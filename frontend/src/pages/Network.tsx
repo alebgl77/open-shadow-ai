@@ -43,11 +43,13 @@ export default function Network() {
     queryFn: ({ signal }) => getNetworkEvents(filters, signal), enabled: canRead, retry: false,
   })
   const rows = events.isError ? undefined : events.data
-  const serviceIds = [...new Set(rows?.items.flatMap(event => event.catalog_match_id ? [event.catalog_match_id] : []))].sort()
+  // Keep the selected service visible even when the protocol has no observations.
+  const serviceIds = catalogId ? [catalogId]
+    : [...new Set(rows?.items.flatMap(event => event.catalog_match_id ? [event.catalog_match_id] : []))].sort()
   const catalog = useQuery({
     queryKey: ['network-catalog', mode, session, serviceIds],
     queryFn: ({ signal }) => listCatalogPage({ ids: serviceIds, page_size: PAGE_SIZE }, signal),
-    enabled: canRead && serviceIds.length > 0,
+    enabled: canRead && !!rows && serviceIds.length > 0,
     retry: false,
   })
   const catalogById = new Map((catalog.isError ? [] : catalog.data?.items ?? []).map(item => [item.catalog_item_id, item]))
@@ -109,7 +111,7 @@ export default function Network() {
 
       <section id="observation-results" aria-label={tr("Network events")} className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h2 id="observation-title" className="font-medium">{tr('Observation evidence')}</h2>
             {catalogId !== undefined && (
               <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">

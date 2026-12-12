@@ -174,7 +174,7 @@ describe('passive network console', () => {
   it('avoids a catalog request for unmatched events and distinguishes an empty filter from all services', async () => {
     const get = serve({ events: { ...events, items: [{ ...observation, matched: false, catalog_match_id: null }] } })
     mount('/network?catalog_match_id=')
-    await screen.findByText('research.example.test')
+    await screen.findByRole('rowheader', { name: /research\.example\.test/ })
     expect(get).toHaveBeenCalledWith('/network/events?hours=24&page=1&page_size=20&catalog_match_id=', expect.any(Object))
     expect(get.mock.calls.some(([url]) => url?.startsWith('/catalog'))).toBe(false)
     expect(screen.queryByText('Loading service labels…')).toBeNull()
@@ -311,6 +311,7 @@ describe('network integration with source and detection views', () => {
     const tls = screen.getByRole('button', { name: /TLS/ })
     fireEvent.click(tls)
     expect(await screen.findByText('No network observations in this selection')).toBeTruthy()
+    expect(await screen.findByText('Perplexity')).toBeTruthy()
     fireEvent.click(tls)
     expect(await screen.findByText('6 observations · page 1 of 1')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear service filter' }))

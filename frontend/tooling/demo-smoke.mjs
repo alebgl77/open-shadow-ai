@@ -84,6 +84,8 @@ async function exercise(browser, origin, [locale, title, confidence], width) {
   await tls.click()
   await expect(tls).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/catalog_match_id=catalog-7.*protocol=TLS/)
+  await expect(main.locator('#observation-results').getByRole('heading', { level: 3 })).toBeVisible()
+  await expect(main.getByText('Perplexity', { exact: true })).toBeVisible()
   await expect(observations).toHaveCount(0)
   await tls.click()
   await expect(observations.getByRole('rowheader')).toHaveCount(5)
