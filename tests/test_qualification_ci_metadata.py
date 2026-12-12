@@ -640,6 +640,25 @@ def test_workflow_whole_source_preserves_every_original_command_guard_and_job(wo
         reviewed_block = f"    {comment}\n    runs-on: {current}\n"
         assert original.count(reviewed_block) == 1
         original = original.replace(reviewed_block, f"    runs-on: {previous}\n", 1)
+    # Only the reviewed demo steps may follow the frontend build before the existing audit.
+    frontend_build = "      - run: npm run build\n        working-directory: frontend\n"
+    demo_steps = (
+        "      - name: Verify the production demo in Chromium on desktop and mobile\n"
+        "        working-directory: frontend\n"
+        "        run: |\n"
+        "          ./node_modules/.bin/playwright install --with-deps chromium --only-shell\n"
+        '          node tooling/demo-smoke.mjs "$RUNNER_TEMP/osa-demo"\n'
+        "      - name: Retain synthetic demo screenshots\n"
+        "        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4\n"
+        "        if: always()\n"
+        "        with:\n"
+        "          name: demo-layouts\n"
+        "          path: ${{ runner.temp }}/osa-demo\n"
+        "          if-no-files-found: warn\n"
+        "          retention-days: 7\n"
+    )
+    assert original.count(frontend_build + demo_steps) == 1
+    original = original.replace(frontend_build + demo_steps, frontend_build, 1)
     assert hashlib.sha256(original.encode()).hexdigest() == (
         "5a6c394d8e604a6654b2edb5e9b68b13e6ef6813b1ca7d594f5107e3ef32ff04"
     )

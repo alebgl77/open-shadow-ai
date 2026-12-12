@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "recipe_version": 5,
+  "recipe_version": 6,
   "toolchain": {
-    "version": "go1.26.10",
+    "version": "go1.26.12",
     "image": "golang",
     "goproxy": "https://proxy.golang.org",
     "gosumdb": "sum.golang.org",
@@ -47,33 +47,33 @@
     "clickhouse": {
       "x86_64": [
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.9-r0.apk",
-          "sha256": "6632d758d8f5e9ea3b650fe966f23bbf9a202f8b8dceecac93da135dec5e3689",
-          "bytes": 1980198,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.10-r0.apk",
+          "sha256": "4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817",
+          "bytes": 1981271,
           "architecture": "x86_64",
-          "version": "3.5.9-r0",
+          "version": "3.5.10-r0",
           "package": "libcrypto3",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.9-r0.apk",
-          "sha256": "05e3393fb95aa5751ca2f9d242f659f6cff82c1cc7767cc2df4a086f7ad01877",
-          "bytes": 381860,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.10-r0.apk",
+          "sha256": "f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4",
+          "bytes": 383411,
           "architecture": "x86_64",
-          "version": "3.5.9-r0",
+          "version": "3.5.10-r0",
           "package": "libssl3",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/zlib-1.3.2-r1.apk",
-          "sha256": "63aeea03c15a2f9018f81805cfc8aa926bdf5cd68921f22149c2fbb5d0ee9f47",
-          "bytes": 56210,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/zlib-1.4-r0.apk",
+          "sha256": "7b05bc778b8b25cd880835b40114182bd4d1581717504d0129c810c0a14291cb",
+          "bytes": 56761,
           "architecture": "x86_64",
-          "version": "1.3.2-r1",
+          "version": "1.4-r0",
           "package": "zlib",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
@@ -104,33 +104,33 @@
       ],
       "aarch64": [
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.9-r0.apk",
-          "sha256": "2676a2b0b6e23ea2edccf3ee982b9842a665d52603d047de3d0a185dc316d983",
-          "bytes": 2286800,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.10-r0.apk",
+          "sha256": "98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2",
+          "bytes": 2288433,
           "architecture": "aarch64",
-          "version": "3.5.9-r0",
+          "version": "3.5.10-r0",
           "package": "libcrypto3",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.9-r0.apk",
-          "sha256": "20ac252b276d73f2c69c1d25f84537c7fba81caefc026c6be1094b394af2082e",
-          "bytes": 373023,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.10-r0.apk",
+          "sha256": "48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4",
+          "bytes": 374376,
           "architecture": "aarch64",
-          "version": "3.5.9-r0",
+          "version": "3.5.10-r0",
           "package": "libssl3",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zlib-1.3.2-r1.apk",
-          "sha256": "1f77a542ac6634761b9fe38d8bdca19b154071dcfa25432e73f2bc8a0740a33f",
-          "bytes": 54334,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zlib-1.4-r0.apk",
+          "sha256": "d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de",
+          "bytes": 55056,
           "architecture": "aarch64",
-          "version": "1.3.2-r1",
+          "version": "1.4-r0",
           "package": "zlib",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
@@ -185,11 +185,11 @@
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/zlib-1.3.2-r1.apk",
-          "sha256": "52ed3729bec11d63313f38ade503d40650bb57a36ec72a0050619391fb6bfd5e",
-          "bytes": 55400,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/zlib-1.4-r0.apk",
+          "sha256": "a88ff332b239e7efa688a04832da72687fe3701a952b92c9422b3dc985a3c220",
+          "bytes": 56213,
           "architecture": "x86_64",
-          "version": "1.3.2-r1",
+          "version": "1.4-r0",
           "package": "zlib",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
@@ -220,11 +220,11 @@
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/zlib-1.3.2-r1.apk",
-          "sha256": "47bdb66edfddca8b64438369affabd9debc05159aa1bff5c26027270cb28b3f7",
-          "bytes": 54390,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/zlib-1.4-r0.apk",
+          "sha256": "05b5663e2559dcd4b0914b946e358f34830c6897ed73404cdfa958ea3b0d0b46",
+          "bytes": 55004,
           "architecture": "aarch64",
-          "version": "1.3.2-r1",
+          "version": "1.4-r0",
           "package": "zlib",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
@@ -235,12 +235,34 @@
     "postgres": {
       "x86_64": [
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/zlib-1.3.2-r1.apk",
-          "sha256": "63aeea03c15a2f9018f81805cfc8aa926bdf5cd68921f22149c2fbb5d0ee9f47",
-          "bytes": 56210,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/zlib-1.4-r0.apk",
+          "sha256": "7b05bc778b8b25cd880835b40114182bd4d1581717504d0129c810c0a14291cb",
+          "bytes": 56761,
           "architecture": "x86_64",
-          "version": "1.3.2-r1",
+          "version": "1.4-r0",
           "package": "zlib",
+          "signature_members": [
+            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
+          ]
+        },
+        {
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.10-r0.apk",
+          "sha256": "4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817",
+          "bytes": 1981271,
+          "architecture": "x86_64",
+          "version": "3.5.10-r0",
+          "package": "libcrypto3",
+          "signature_members": [
+            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
+          ]
+        },
+        {
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.10-r0.apk",
+          "sha256": "f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4",
+          "bytes": 383411,
+          "architecture": "x86_64",
+          "version": "3.5.10-r0",
+          "package": "libssl3",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
@@ -248,12 +270,34 @@
       ],
       "aarch64": [
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zlib-1.3.2-r1.apk",
-          "sha256": "1f77a542ac6634761b9fe38d8bdca19b154071dcfa25432e73f2bc8a0740a33f",
-          "bytes": 54334,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zlib-1.4-r0.apk",
+          "sha256": "d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de",
+          "bytes": 55056,
           "architecture": "aarch64",
-          "version": "1.3.2-r1",
+          "version": "1.4-r0",
           "package": "zlib",
+          "signature_members": [
+            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
+          ]
+        },
+        {
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.10-r0.apk",
+          "sha256": "98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2",
+          "bytes": 2288433,
+          "architecture": "aarch64",
+          "version": "3.5.10-r0",
+          "package": "libcrypto3",
+          "signature_members": [
+            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
+          ]
+        },
+        {
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.10-r0.apk",
+          "sha256": "48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4",
+          "bytes": 374376,
+          "architecture": "aarch64",
+          "version": "3.5.10-r0",
+          "package": "libssl3",
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
           ]
@@ -264,31 +308,31 @@
   "services": {
     "postgres": {
       "functional_version": "16.15",
-      "runtime_tag": "shadai/postgres:16.15-maintained.5",
+      "runtime_tag": "shadai/postgres:16.15-maintained.6",
       "base": "postgres-base",
       "dockerfile": "deploy/service-builds/Dockerfile.postgres"
     },
     "clickhouse": {
       "functional_version": "25.8.33.6",
-      "runtime_tag": "shadai/clickhouse:25.8.33.6-maintained.5",
+      "runtime_tag": "shadai/clickhouse:25.8.33.6-maintained.6",
       "base": "clickhouse-base",
       "dockerfile": "deploy/service-builds/Dockerfile.clickhouse"
     },
     "redis": {
       "functional_version": "7.4.11",
-      "runtime_tag": "shadai/redis:7.4.11-maintained.5",
+      "runtime_tag": "shadai/redis:7.4.11-maintained.6",
       "base": "redis-base",
       "dockerfile": "deploy/service-builds/Dockerfile.redis"
     },
     "node-exporter": {
       "functional_version": "1.12.1",
-      "runtime_tag": "shadai/node-exporter:1.12.1-maintained.5",
+      "runtime_tag": "shadai/node-exporter:1.12.1-maintained.6",
       "base": "node-exporter-base",
       "dockerfile": "deploy/service-builds/Dockerfile.node-exporter"
     },
     "prometheus": {
       "functional_version": "3.15.0",
-      "runtime_tag": "shadai/prometheus:3.15.0-maintained.5",
+      "runtime_tag": "shadai/prometheus:3.15.0-maintained.6",
       "base": "prometheus-base",
       "dockerfile": "deploy/service-builds/Dockerfile.prometheus"
     }
@@ -301,28 +345,28 @@
     "requirements/service-builds/gosu/modules.txt": "cea520ba9ff289571cda1aef8ec37a0fadfbeb892618adad4ee2c21f57b54401",
     "requirements/service-builds/gosu/upstream.go.mod": "0475f1708db81d718b633faf2d9dd64695037eabdc8562125060607bcb01b2ba",
     "requirements/service-builds/gosu/upstream.go.sum": "2a8f3fb6adb84839bbb9999f12f1416fb86c184135aaa1c2e489b35203c08346",
-    "requirements/service-builds/node-exporter/go.mod": "452214ae9d4aedb17a3ea5d38d73599aaab28344a8a22558c80360a4bfd569cc",
-    "requirements/service-builds/node-exporter/go.mod.diff": "0bc8d3aa10a4a4b579fe035b8928701b6d8d26160543c647ee9564efe090c8f1",
-    "requirements/service-builds/node-exporter/go.sum": "f1ae72d6a2a25cbc72849917ea6833ebc5384aa47a077bcf9d053c3a944edf6f",
+    "requirements/service-builds/node-exporter/go.mod": "eb81d89cddca08b09da30cde5274fb48b6bcfe185f3c3b64b1b98f2200016936",
+    "requirements/service-builds/node-exporter/go.mod.diff": "bebfd88f896c58c011c9351e4dc8ec24ee8f6a182f811b99b9890e6b66906385",
+    "requirements/service-builds/node-exporter/go.sum": "dda26c3196d2977f86e01b756c1b386a2b9876b635cebcbe1ee058a9899771f8",
     "requirements/service-builds/node-exporter/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
-    "requirements/service-builds/node-exporter/modules.txt": "74e6684edaff091ee17e7598ad40dae4a1bfdb51f5019ff20eedff00819e14d2",
+    "requirements/service-builds/node-exporter/modules.txt": "10f871ae3c966c7527fea7eea1c59349d534794efbf05988128f838535f11429",
     "requirements/service-builds/node-exporter/upstream.go.mod": "0e4614c617f16e308698ed1afdd0f0f055b119d4cdf015b336c095eb35fa34ed",
     "requirements/service-builds/node-exporter/upstream.go.sum": "e9457fad10a31b707ebfb68dc8378ec71f3271d04faf84f7ec8f9d231d81ea57",
-    "requirements/service-builds/prometheus/go.mod": "3c3fef182cfc2bb993e9082b5e91ececfeae57a3ceb28eb50accabc67d9c6f62",
-    "requirements/service-builds/prometheus/go.mod.diff": "13238c5d73aae6d5d5f4a26b59b4454b3cc567a8dc029cbf468ddddc38bf333e",
-    "requirements/service-builds/prometheus/go.sum": "5b1ddd6828d20cec343524927558db0d62320c8a290fe0c15ef9a5aadcee6788",
+    "requirements/service-builds/prometheus/go.mod": "ebb78468befb3d082daa576bae8314fbaf9b6889da76661134e2fdb9e18ae4f5",
+    "requirements/service-builds/prometheus/go.mod.diff": "39fdda7edccff9b2926fc361c92147c00e02b327cdb5c514e7cdb0eb832c484e",
+    "requirements/service-builds/prometheus/go.sum": "d22aa89a56ae7f4dcd263f4d8c343c885770f9c5f03de5c7c4683ea1980d024e",
     "requirements/service-builds/prometheus/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "requirements/service-builds/prometheus/NOTICE": "ac9e304462a58a4d71b6488423d4447e614c8b31d517fe24345016522c102a78",
-    "requirements/service-builds/prometheus/modules.txt": "d8c8baf179b94df43462dfa7dabc10c1c4f10609d3e1d32f9a6aa022e3e4b789",
+    "requirements/service-builds/prometheus/modules.txt": "4688c5ab94527622525af892fa3bcc0fdec484ef21c7e9cffeb0c7fdd6fb08ef",
     "requirements/service-builds/prometheus/upstream.go.mod": "94e39d68d3abd10168c4b1944a63356a1d9a467ddeceee46aea75fc14e4381d1",
     "requirements/service-builds/prometheus/upstream.go.sum": "2b0f11cdccdc6605922c8f48d7afc68ae44fdc90df6b5d2f6f677b447b07d99e",
-    "deploy/service-builds/Dockerfile.clickhouse": "fc624bbb7a2b2a49b6a593e7831aac38bb95286e76e4316bbb368d83b5cf6835",
-    "deploy/service-builds/Dockerfile.node-exporter": "978f5b140b9e4b559ebded5e7fdf8ac941930829b4a587a0a46e497ee1aa5177",
-    "deploy/service-builds/Dockerfile.postgres": "5be24f02220822eba6787a26743982c7bf9fa3af10f55172f4a9002aa89ae374",
-    "deploy/service-builds/Dockerfile.prometheus": "706ea140f183462e56f74457e8c03e5880190a68906e39c2932540f5bbd4466f",
-    "deploy/service-builds/Dockerfile.redis": "0d520651aaea128d87b70cab081c0e0ec8f05eb0339de179d61709f05fc21505",
+    "deploy/service-builds/Dockerfile.clickhouse": "6dff5b04c867f9beea17367cee131a26658c330281b73d4b35756d2098f28752",
+    "deploy/service-builds/Dockerfile.node-exporter": "444e279583f86f5af7ef293956cb3d6d5e42c13ce411e7aaafbb303cde132b09",
+    "deploy/service-builds/Dockerfile.postgres": "0deca80e4f85f6ace7299d513fe5f3de4c432f90ad77ac5aa73d08f4589dbb9a",
+    "deploy/service-builds/Dockerfile.prometheus": "a05c6e5bea538c14aba98bd1bc2381c507bb0879c4f34dea32a3f126364aa661",
+    "deploy/service-builds/Dockerfile.redis": "76570ccf17752807300f89825fab226aeceae21982bce0ae31ff29809c71224d",
     "requirements/service-builds/.gitattributes": "2804281a76c3635e66dabadffc7212e07184a22816f277a03591b3297539fc64",
     "deploy/service-builds/.gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
-    "requirements/service-builds/NOTICE.md": "1d997a5ad30c06c2cc09ff4679a24688b73a3dfa7eaa1109245d6827c11134dd"
+    "requirements/service-builds/NOTICE.md": "0738be43eda2e072b2422dd82096c0a24492fd9aed611e161334ead969a6f5ac"
   }
 }

@@ -16,7 +16,7 @@
     "role": "build-only"
   },
   "prometheus": {
-    "reference": "shadai/prometheus:3.15.0-maintained.5",
+    "reference": "shadai/prometheus:3.15.0-maintained.6",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.prometheus"
   },
@@ -37,7 +37,7 @@
     "role": "build-only"
   },
   "postgres": {
-    "reference": "shadai/postgres:16.15-maintained.5",
+    "reference": "shadai/postgres:16.15-maintained.6",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.postgres"
   },
@@ -46,7 +46,7 @@
     "role": "build-only"
   },
   "clickhouse": {
-    "reference": "shadai/clickhouse:25.8.33.6-maintained.5",
+    "reference": "shadai/clickhouse:25.8.33.6-maintained.6",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.clickhouse"
   },
@@ -55,7 +55,7 @@
     "role": "build-only"
   },
   "redis": {
-    "reference": "shadai/redis:7.4.11-maintained.5",
+    "reference": "shadai/redis:7.4.11-maintained.6",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.redis"
   },
@@ -64,12 +64,12 @@
     "role": "build-only"
   },
   "node-exporter": {
-    "reference": "shadai/node-exporter:1.12.1-maintained.5",
+    "reference": "shadai/node-exporter:1.12.1-maintained.6",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.node-exporter"
   },
   "golang": {
-    "reference": "golang:1.26.10-alpine3.24@sha256:87c65a688975c0b1d4585d204874c45ca78354670e3a5f11368c5a492303d696",
+    "reference": "golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef",
     "role": "build-only"
   }
 }

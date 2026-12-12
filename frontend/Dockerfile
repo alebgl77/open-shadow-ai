@@ -10,20 +10,22 @@ FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24-slim@sha256:5d8bb9437d74a600e
 USER 0
 RUN set -eu; mkdir /packages; arch="$(apk --print-arch)"; \
     case "$arch" in \
-      x86_64) musl=e142255d0fa397f14318996bc10378093dcc069dc3dd1b6818c8f28a789c21da; utils=47263d05842c5e12d01e0369e5b5bea51733323501c00ca21968a5102de137ca; zlib=63aeea03c15a2f9018f81805cfc8aa926bdf5cd68921f22149c2fbb5d0ee9f47 ;; \
-      aarch64) musl=2e17864102278d9049c3a56f1bceed9e8cf287065617e579325123443daed8a5; utils=bb460bdc009e88989bd5adca8a7c8298c339cba99da11c6196c818e042fbaf49; zlib=1f77a542ac6634761b9fe38d8bdca19b154071dcfa25432e73f2bc8a0740a33f ;; \
+      x86_64) musl=e142255d0fa397f14318996bc10378093dcc069dc3dd1b6818c8f28a789c21da; utils=47263d05842c5e12d01e0369e5b5bea51733323501c00ca21968a5102de137ca; zlib=7b05bc778b8b25cd880835b40114182bd4d1581717504d0129c810c0a14291cb; crypto=4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817; ssl=f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4 ;; \
+      aarch64) musl=2e17864102278d9049c3a56f1bceed9e8cf287065617e579325123443daed8a5; utils=bb460bdc009e88989bd5adca8a7c8298c339cba99da11c6196c818e042fbaf49; zlib=d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de; crypto=98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2; ssl=48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4 ;; \
       *) exit 1 ;; \
     esac; \
     wget -O /packages/musl.apk https://dl-cdn.alpinelinux.org/alpine/v3.24/main/$arch/musl-1.2.6-r3.apk; \
     wget -O /packages/musl-utils.apk https://dl-cdn.alpinelinux.org/alpine/v3.24/main/$arch/musl-utils-1.2.6-r3.apk; \
-    wget -O /packages/zlib.apk https://dl-cdn.alpinelinux.org/alpine/v3.24/main/$arch/zlib-1.3.2-r1.apk; \
-    printf '%s\n' "$musl  /packages/musl.apk" "$utils  /packages/musl-utils.apk" "$zlib  /packages/zlib.apk" | sha256sum -c -
+    wget -O /packages/zlib.apk https://dl-cdn.alpinelinux.org/alpine/v3.24/main/$arch/zlib-1.4-r0.apk; \
+    wget -O /packages/libcrypto3.apk https://dl-cdn.alpinelinux.org/alpine/v3.24/main/$arch/libcrypto3-3.5.10-r0.apk; \
+    wget -O /packages/libssl3.apk https://dl-cdn.alpinelinux.org/alpine/v3.24/main/$arch/libssl3-3.5.10-r0.apk; \
+    printf '%s\n' "$musl  /packages/musl.apk" "$utils  /packages/musl-utils.apk" "$zlib  /packages/zlib.apk" "$crypto  /packages/libcrypto3.apk" "$ssl  /packages/libssl3.apk" | sha256sum -c -
 
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24-slim@sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6
 USER 0
 RUN --mount=type=bind,from=frontend-security-packages,source=/packages,target=/packages,ro \
-    apk add --no-network /packages/musl.apk /packages/musl-utils.apk /packages/zlib.apk \
-    && apk info -e 'musl=1.2.6-r3' 'musl-utils=1.2.6-r3' 'zlib=1.3.2-r1' \
+    apk add --no-network /packages/musl.apk /packages/musl-utils.apk /packages/zlib.apk /packages/libcrypto3.apk /packages/libssl3.apk \
+    && apk info -e 'musl=1.2.6-r3' 'musl-utils=1.2.6-r3' 'zlib=1.4-r0' 'libcrypto3=3.5.10-r0' 'libssl3=3.5.10-r0' \
     && ldd /usr/sbin/nginx && nginx -v
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf

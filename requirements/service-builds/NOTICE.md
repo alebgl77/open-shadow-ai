@@ -1,4 +1,4 @@
-# Maintained service recipe 5
+# Maintained service recipe 6
 
 These recipes preserve PostgreSQL 16.15, Redis 7.4.11, ClickHouse 25.8.33.6,
 gosu 1.19, node_exporter 1.12.1 and Prometheus 3.15.0. They replace the final
@@ -15,23 +15,21 @@ v3.15.0, commit 5241a27f): `go mod download` fetches it through
 `h1:` hash, and the recipe additionally compares the reported hash, the
 reported origin commit and the zip's SHA256 bytes with the manifest before
 unpacking it. The module zip is the complete release tree without nested
-modules; it does not contain the generated web UI. Go 1.26.10 is the official
+modules; it does not contain the generated web UI. Go 1.26.12 is the official
 multiarch image recorded in `requirements/images.json`; automatic toolchain
 downloads are disabled. `go.mod`, `go.sum` and `modules.txt` fix the module
 graph. Go verifies downloads through `proxy.golang.org` and `sum.golang.org`,
 verifies the module cache, checks the complete selected graph and builds with
 `-mod=readonly`, `CGO_ENABLED=0`, `-trimpath` and `-buildvcs=false`.
 
-Recipe 5 refreshes the official PostgreSQL and Go image indexes at the same
-release versions. It retains Go 1.26.10 for CVE-2026-111943 (GO-2026-6809)
-and x/net 0.62.0 for CVE-2026-78661 and CVE-2026-97045. The node_exporter
-and Prometheus graphs select x/crypto
-`v0.58.1-0.20261009181718-2f1f834330b2`, the first fixed version of that
-module in the Go vulnerability database for GO-2026-5932. The upstream
-commit moves OpenPGP into its own module, which these locked graphs omit.
-The selected version of every other module stays the same. All five
-runtime tags and recipe labels use revision 5. ClickHouse retains the signed
-Alpine 3.24 musl and musl-utils 1.2.6-r3 packages for CVE-2026-107891.
+Recipe 6 uses Go 1.26.12 and refreshes the Alpine packages after older
+revisions left the public repositories. The node_exporter and Prometheus
+graphs select x/net 0.64.0, x/crypto 0.60.0, x/sys 0.50.0, x/text 0.44.0,
+x/sync 0.25.0 and x/term 0.48.0. The complete module inventories also
+track x/mod 0.42.0 and x/tools 0.52.0. Prometheus updates
+github.com/klauspost/compress from 1.20.0 to 1.20.2. The gosu graph stays
+unchanged. All five local image tags and recipe labels advance together.
+ClickHouse uses Alpine 3.24 musl and musl-utils 1.2.6-r3.
 
 ## Historical recipes 2 and 3
 
@@ -94,18 +92,15 @@ does not establish that this Windows function is present in a Linux binary.
 
 OpenSSL APKs come from the official Alpine repository for the runtime's
 existing distribution and native architecture. Redis uses 3.3.7-r2 on Alpine
-3.21. ClickHouse uses 3.5.9-r0 on Alpine 3.24: 3.5.8-r0 is the advisory's
-minimum fixed version, but its arm64 libcrypto3 package is no longer available.
+3.21. PostgreSQL, ClickHouse and the frontend use 3.5.10-r0 on Alpine 3.24.
 Every APK has an independent SHA256 pin and an official RSA signature.
 `apk add --no-network` still verifies that signature against the base image's
 trusted keys. No global upgrade or untrusted-package option is used.
 
-PostgreSQL and ClickHouse also install zlib 1.3.2-r1 from Alpine 3.24;
-Redis installs the same patch release from Alpine 3.21. The four native
-APK archives are pinned independently by architecture, SHA256 and size.
-Their observed metadata declares the Zlib license and only the matching
-musl runtime dependency. This patch targets CVE-2026-85091, whose fixed
-package version is 1.3.2-r1. Native builds must verify the official APK
+PostgreSQL and ClickHouse install zlib 1.4-r0 from Alpine 3.24.
+Redis installs zlib 1.4-r0 from Alpine 3.21. The manifest pins each native
+archive by architecture, SHA256 and size. Both branches retain the fix
+for CVE-2026-85091. Native builds must verify the official APK
 signatures, exact installed version and bound final-runtime scans before
 remediation is established. Local archive/hash checks do not verify a
 signature or prove the rebuilt image is free of the advisory.
