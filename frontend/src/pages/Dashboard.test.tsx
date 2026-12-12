@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import client from '@/api/client'
-import type { DashboardSummary, EvidenceSummary, SourceHealth } from '@/api/dashboard'
+import type { DashboardSummary, EvidenceSummary, SourceHealth, TrendData } from '@/api/dashboard'
 import { createI18n, LocaleContext, type Locale } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import Dashboard from './Dashboard'
@@ -27,17 +27,19 @@ function mockDashboard({
   evidence = emptyEvidence,
   sources = [],
   summary = emptySummary,
+  trend = [],
 }: {
   evidence?: EvidenceSummary | Error
   sources?: SourceHealth[] | Error
   summary?: DashboardSummary | Error
+  trend?: TrendData[] | Error
 } = {}) {
   vi.spyOn(client, 'get').mockImplementation(async url => {
     const response = {
       '/dashboard/evidence?days=30': evidence,
       '/dashboard/source-health': sources,
       '/dashboard/summary': summary,
-      '/dashboard/trend?days=30': [],
+      '/dashboard/trend?days=30': trend,
     }[url] ?? { items: [], total: 0, page: 1, page_size: 10 }
     if (response instanceof Error) throw response
     return { data: response }
@@ -100,7 +102,6 @@ describe('dashboard pilot checkpoint', () => {
   })
 
   it('shows retained source timestamps and keeps navigation inside the synthetic demo', async () => {
-    if (typeof globalThis.ResizeObserver === 'undefined') vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
     const requestedAt = Date.now()
     useAuthStore.getState().enterDemo()
     const session = useAuthStore.getState()
@@ -120,5 +121,49 @@ describe('dashboard pilot checkpoint', () => {
     fireEvent.click(checkpoint.getByRole('link', { name: 'Sources & coverage' }))
     expect(await screen.findByText('Source details destination')).toBeTruthy()
     expect(useAuthStore.getState()).toBe(session)
+  })
+})
+
+describe('dashboard investigation', () => {
+  it('distinguishes partial telemetry from measured zero and absent costs', async () => {
+    mockDashboard({ evidence: { ...emptyEvidence, total_events: 8, measurement: {
+      ...emptyEvidence.measurement, model_known_events: 4, tokens_reported_events: 2, input_tokens: 0,
+    } } })
+    openDashboard()
+    const coverage = within(screen.getByRole('region', { name: 'Reporting coverage' }))
+    expect(await coverage.findByText('4 of 8 events')).toBeTruthy()
+    expect(coverage.getByText('2 of 8 events')).toBeTruthy()
+    expect(coverage.getByText('0 of 8 events')).toBeTruthy()
+    expect(coverage.getByText('Input tokens').nextElementSibling?.textContent).toBe('0')
+    expect(coverage.getByText('Output tokens').nextElementSibling?.textContent).toBe('Not reported')
+    expect(coverage.getAllByText('Not reported')).toHaveLength(2)
+  })
+
+  it('makes a failed trend retryable without presenting an image', async () => {
+    mockDashboard({ trend: new Error('offline') })
+    openDashboard()
+    const trend = within(screen.getByRole('region', { name: 'Discovery activity' }))
+    const retry = await trend.findByRole('button', { name: 'Retry' })
+    expect(trend.queryByRole('img')).toBeNull()
+    vi.mocked(client.get).mockResolvedValueOnce({ data: [] })
+    fireEvent.click(retry)
+    expect(await trend.findByText('No discoveries in this period.')).toBeTruthy()
+  })
+
+  it('inspects exact UTC counts including quiet days and scopes range changes to the trend', async () => {
+    useAuthStore.getState().enterDemo()
+    openDashboard()
+    const trend = within(screen.getByRole('region', { name: 'Discovery activity' }))
+    const slider = await trend.findByRole('slider')
+    expect(slider.getAttribute('max')).toBe('30')
+    fireEvent.click(trend.getByRole('button', { name: '7 days' }))
+    const week = await trend.findByRole('slider')
+    expect(week.getAttribute('max')).toBe('7')
+    expect(trend.getByRole('button', { name: '7 days' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.change(week, { target: { value: '6' } })
+    expect(week.getAttribute('aria-valuetext')).toMatch(/ · 0$/)
+    fireEvent.change(week, { target: { value: '5' } })
+    expect(week.getAttribute('aria-valuetext')).toMatch(/ · 2$/)
+    expect(screen.getByText('Explicitly reported telemetry · last 30 days')).toBeTruthy()
   })
 })

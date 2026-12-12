@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import client from '@/api/client'
 import { demoRequest, resetDemo } from '@/api/demo'
@@ -9,6 +9,7 @@ import type { Detection, TimelineEntry } from '@/api/detections'
 import { createI18n, LOCALE_STORAGE_KEY, LocaleProvider, type Locale } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import DetectionDetail from './DetectionDetail'
+import DiscoveryList from './DiscoveryList'
 
 const analyst = { user_id: 'detection-analyst', username: 'analyst', email: null, role: 'analyst' as const, is_active: true }
 const browser = {
@@ -44,6 +45,47 @@ function serve(evidence: Record<string, unknown> = browser, entries: TimelineEnt
 }
 beforeEach(() => { localStorage.clear(); resetDemo(); useAuthStore.getState().login('csrf', analyst) })
 afterEach(() => { cleanup(); clients.splice(0).forEach(query => query.clear()); useAuthStore.getState().logout(); vi.restoreAllMocks() })
+
+describe('discovery list return navigation', () => {
+  it.each(['link', 'row'])('keeps the review scope off the detail URL when opening a %s', async target => {
+    const search = '?search=Sider&confidence_level=very_high&classification=unknown&sort_by=risk_score&sort_order=asc&page_size=50&page=2'
+    const item = demoRequest('get', '/detections/demo-6') as Detection
+    const page = { items: [item], page: 2, page_size: 50, total: 51 }
+    vi.spyOn(client, 'get').mockImplementation(async url => ({
+      data: url.startsWith('/detections?') ? page : url.endsWith('/timeline') ? [] : item,
+    }))
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    clients.push(queries)
+    const router = createMemoryRouter([
+      { path: '/discoveries', element: <DiscoveryList /> },
+      { path: '/discoveries/:id', element: <DetectionDetail /> },
+    ], { initialEntries: ['/discoveries' + search] })
+    render(<QueryClientProvider client={queries}><RouterProvider router={router} /></QueryClientProvider>)
+    const link = await screen.findByRole('link', { name: 'Sider' })
+    expect(link.getAttribute('href')).toBe('/discoveries/demo-6')
+    const row = link.closest('tr')!
+    fireEvent.click(row, { ctrlKey: true })
+    expect(router.state.location.pathname).toBe('/discoveries')
+    fireEvent.click(target === 'link' ? link : row)
+    const back = await screen.findByRole('link', { name: 'Back to Discoveries' })
+    expect(router.state.location).toMatchObject({ pathname: '/discoveries/demo-6', search: '' })
+    expect(router.state.location.state).toEqual({ discoverySearch: search })
+    expect(back.getAttribute('href')).toBe('/discoveries' + search)
+    if (target === 'link') await act(async () => { await router.navigate(-1) })
+    else fireEvent.click(back)
+    await screen.findByRole('link', { name: 'Sider' })
+    expect(router.state.location.search).toBe(search)
+    expect((screen.getByRole('textbox', { name: 'Search discoveries' }) as HTMLInputElement).value).toBe('Sider')
+    expect(screen.getByText('51–51 of 51')).toBeTruthy()
+  })
+
+  it('returns direct detail visits to the unfiltered list', async () => {
+    serve()
+    mount('/discoveries/demo-6')
+    const back = await screen.findByRole('link', { name: 'Back to Discoveries' })
+    expect(back.getAttribute('href')).toBe('/discoveries')
+  })
+})
 
 describe('extension version evidence on a detection', () => {
   it('lists hosts per version and the newest changes, and links analysts to the changes view', async () => {

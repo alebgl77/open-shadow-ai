@@ -13,6 +13,19 @@ describe('explicit synthetic workspace', ()=>{
     expect(evidence.by_source.reduce((sum,source)=>sum+source.events,0)).toBe(evidence.total_events)
     expect(evidence.measurement.cost_usd).toBeNull()
   })
+  it('groups active first observations into UTC dates and updates the chart after review', () => {
+    const trend = (days: number) => demoRequest('get', '/dashboard/trend?days=' + days) as { date: string; count: number }[]
+    const week = trend(7)
+    expect(week.map(day => day.count)).toEqual([0, 1, 0, 0, 1, 2, 0, 0])
+    const detection = demoRequest('get', '/detections/demo-1') as Detection
+    expect(week[5].date).toBe(detection.first_seen_at.slice(0, 10) + 'T00:00:00+00:00')
+    expect(trend(30).reduce((sum, day) => sum + day.count, 0)).toBe(9)
+    demoRequest('patch', '/detections/demo-1', { analyst_status: 'false_positive' })
+    expect(trend(7)[5].count).toBe(1)
+    expect(trend(90)).toHaveLength(91)
+    expect(() => trend(91)).toThrow('Invalid trend window')
+    expect(demoRequest('get', '/detections?risk_level=info')).toMatchObject({ total: 2 })
+  })
   it('applies search, multi-risk filters, ordering, pagination and total independently', ()=>{
     const result = demoRequest('get','/detections?risk_level=high,critical&sort_by=risk_score&sort_order=desc&page_size=10') as {total:number; items:Array<{entity_name:string}>}
     expect(result.total).toBe(2); expect(result.items[0].entity_name).toBe('Otter.ai')

@@ -12,6 +12,14 @@ Open Shadow AI helps IT and security teams discover AI signals across selected s
 
 In the demo, compare the **Perplexity** DNS observation with the **Ollama** endpoint signal. Inspect the **Microsoft Copilot** approval example (target `catalog-3`) in **Governance**. Record one source limitation, one evidence-supported conclusion and one open question. Demo findings and decisions are synthetic.
 
+## Read the dashboard scopes
+
+- **Tools discovered** and the review queue cover retained findings, excluding archived records and false positives. A later review can change past counts.
+- **Discovery activity** groups the first observation of each of those findings by UTC day. Select a rolling 7, 30 or 90 days, then use the slider or arrow keys to inspect a date. The first and last dates are partial, so a 7-day window can span eight calendar dates. Days with no new findings stay on the axis. An entirely empty window returns an empty series. Late imports count on the observed date.
+- **Reporting coverage** stays on the 30-day observation window. The bars count events with a reported model, either token direction, or a cost. A reported zero is measurable. A missing input, output or cost stays unknown. Partial totals cannot establish a full bill.
+
+In **Discoveries**, open **Filters** to narrow the results by confidence. The active filters also apply to the audited export. **Back to Discoveries** restores the list view when you opened the detail from that list.
+
 ## Design an isolated pilot
 
 Name a CIO or CISO sponsor, an operational owner and a privacy reviewer. Set an end date, an approved collection purpose and a documented cohort such as one DNS source and a small group of managed test endpoints. Set the acceptable reporting delay, baseline and load envelope before collecting. Installing the server starts the platform. An operator must configure, enroll and activate each collection source.

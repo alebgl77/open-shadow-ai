@@ -1,6 +1,6 @@
 import { useI18n } from '@/i18n'
 import { useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useLocation, useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Users, Monitor, ChevronDown, ChevronRight, Copy, Check } from 'lucide-react'
 import { getDetection, updateDetection, getDetectionTimeline, type TimelineEntry } from '@/api/detections'
@@ -139,6 +139,9 @@ export default function DetectionDetail() {
   const { tr, textLabel, formatDate, formatNumber, relativeTime } = useI18n()
 
   const { id } = useParams<{ id: string }>()
+  const discoverySearch: unknown = useLocation().state?.discoverySearch
+  const listSearch = typeof discoverySearch === 'string' && discoverySearch.startsWith('?') && !discoverySearch.includes('#')
+    ? discoverySearch : ''
   const queryClient = useQueryClient()
   const [note, setNote] = useState('')
   const canEdit = useAuthStore(s => s.user?.role !== 'viewer')
@@ -193,7 +196,7 @@ export default function DetectionDetail() {
 
       {detection.risk_score_stale && <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"><strong>{tr("Risk score needs recalculation.")}</strong>{tr("Retained membership may have changed, an approval may have expired, or a calculation timestamp or evidence factor is missing. The breakdown below is the last computed result. Review the policy and refresh source evidence before relying on it.")}</div>}
       <div>
-        <Link to="/discoveries" className="flex items-center gap-1 text-sm text-slate-400 hover:text-accent mb-3 transition-colors">
+        <Link to={{ pathname: '/discoveries', search: listSearch }} className="flex items-center gap-1 text-sm text-slate-400 hover:text-accent mb-3 transition-colors">
           <ArrowLeft className="w-4 h-4" />{tr("Back to Discoveries")} </Link>
         <div className="flex items-start justify-between">
           <div>

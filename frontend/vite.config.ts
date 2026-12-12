@@ -6,7 +6,7 @@ import { literalWatchPolicy } from './tooling/watch-policy'
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), literalWatchPolicy()],
-  build: { rollupOptions: { output: { manualChunks: { charts: ['recharts'], framework: ['react', 'react-dom', 'react-router-dom'] } } } },
+  build: { rollupOptions: { output: { manualChunks: { framework: ['react', 'react-dom', 'react-router-dom'] } } } },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

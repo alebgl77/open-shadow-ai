@@ -8,31 +8,31 @@ import { CATALOG_MATCHES, ENABLED_STATES, IDENTITY_DAYS_DEFAULT, INSTALL_SOURCES
 const NOW = Date.now()
 const ago = (hours: number) => new Date(NOW - hours * 3600000).toISOString()
 const seeds = [
-  ['ChatGPT', 'saas_app', 'unsanctioned', 78, 0.94, 12, 486, 'proxy', 'chatgpt.com'],
-  ['Claude', 'saas_app', 'tolerated', 43, 0.91, 8, 312, 'proxy', 'claude.ai'],
-  ['Microsoft Copilot', 'saas_app', 'sanctioned', 18, 0.98, 24, 624, 'dns', 'copilot.microsoft.com'],
-  ['Otter.ai', 'oauth_app', 'unsanctioned', 89, 0.96, 3, 42, 'oauth', 'Calendars.Read'],
-  ['Ollama', 'local_runtime', 'unknown', 57, 0.88, 2, 23, 'endpoint', '11434'],
-  ['Sider', 'browser_extension', 'unknown', 64, 0.92, 4, 48, 'browser', 'demo-extension-id'],
-  ['Perplexity', 'saas_app', 'unknown', 48, 0.71, 5, 96, 'dns', 'perplexity.ai'],
-  ['vLLM', 'local_container', 'tolerated', 39, 0.87, 1, 18, 'endpoint', 'vllm/vllm-openai'],
-  ['OpenAI API', 'api_service', 'sanctioned', 25, 0.99, 2, 128, 'instrumented', 'gpt-4.1-mini'],
+  ['ChatGPT', 'saas_app', 'unsanctioned', 78, 0.94, 12, 486, 'proxy', 'chatgpt.com', 2],
+  ['Claude', 'saas_app', 'tolerated', 43, 0.91, 8, 312, 'proxy', 'claude.ai', 3],
+  ['Microsoft Copilot', 'saas_app', 'sanctioned', 18, 0.98, 24, 624, 'dns', 'copilot.microsoft.com', 14],
+  ['Otter.ai', 'oauth_app', 'unsanctioned', 89, 0.96, 3, 42, 'oauth', 'Calendars.Read', 2],
+  ['Ollama', 'local_runtime', 'unknown', 57, 0.88, 2, 23, 'endpoint', '11434', 6],
+  ['Sider', 'browser_extension', 'unknown', 64, 0.92, 4, 48, 'browser', 'demo-extension-id', 9],
+  ['Perplexity', 'saas_app', 'unknown', 48, 0.71, 5, 96, 'dns', 'perplexity.ai', 26],
+  ['vLLM', 'local_container', 'tolerated', 39, 0.87, 1, 18, 'endpoint', 'vllm/vllm-openai', 10],
+  ['OpenAI API', 'api_service', 'sanctioned', 25, 0.99, 2, 128, 'instrumented', 'gpt-4.1-mini', 26],
 ] as const
 function seedDetections(): Detection[] {
-  return seeds.map(([name, type, classification, risk, confidence, users, events, source, sample], index) => ({
+  return seeds.map(([name, type, classification, risk, confidence, users, events, source, sample, daysAgo], index) => ({
     detection_id: `demo-${index + 1}`, entity_name: name, entity_type: type, entity_category: 'AI assistant', catalog_item_id: `catalog-${index + 1}`,
     classification, shadow_ai_status: classification === 'unsanctioned' ? 'shadow_ai' : 'known', confidence_score: confidence,
-    confidence_level: confidence >= .9 ? 'very_high' : 'high', risk_score: risk, risk_level: risk >= 86 ? 'critical' : risk >= 71 ? 'high' : risk >= 51 ? 'medium' : 'low',
-    first_seen_at: ago(24 * (index + 2)), last_seen_at: ago(index / 8), impacted_users_count: users, impacted_devices_count: Math.max(1, users - 1), total_events_count: events,
+    confidence_level: confidence >= .9 ? 'very_high' : 'high', risk_score: risk, risk_level: risk >= 86 ? 'critical' : risk >= 71 ? 'high' : risk >= 51 ? 'medium' : risk >= 26 ? 'low' : 'info',
+    first_seen_at: ago(24 * daysAgo), last_seen_at: ago(index / 8), impacted_users_count: users, impacted_devices_count: Math.max(1, users - 1), total_events_count: events,
     source_types: [source], primary_evidence: sample, evidence_bundle: {
-      [source]: { first_seen: ago(24 * (index + 2)), last_seen: ago(index / 8), matched_field: source === 'endpoint' ? 'process' : 'domain_or_identifier', event_count: events, sample_values: [sample], confidence_base: confidence },
+      [source]: { first_seen: ago(24 * daysAgo), last_seen: ago(index / 8), matched_field: source === 'endpoint' ? 'process' : 'domain_or_identifier', event_count: events, sample_values: [sample], confidence_base: confidence },
       _users: Array.from({ length: Math.min(users, 4) }, (_, i) => `demo-team-${i + 1}@example.test`),
       ...(type === 'oauth_app' ? { _oauth_scopes: ['Calendars.Read', 'Mail.Read'] } : {}),
       confidence_factors: [{ factor: 'catalog_match', value: confidence, description: 'Catalog identifier match (synthetic)' }],
       risk_factors: [{ factor: 'review_score', value: risk, description: 'Illustrative review-priority score' }],
     }, reasoning_summary: 'Synthetic evidence matched a catalog identifier. A match establishes an observed signal; it does not establish prompt content or data disclosure.',
     analyst_status: index < 2 || index === 3 || index === 5 ? 'new' : 'classified', analyst_notes: null, reviewed_at: null,
-    recommended_action: 'Review evidence and organizational approval.', created_at: ago(24 * (index + 2)), updated_at: ago(index / 8),
+    recommended_action: 'Review evidence and organizational approval.', created_at: ago(24 * daysAgo), updated_at: ago(index / 8),
   }))
 }
 let detections = seedDetections()
@@ -211,7 +211,22 @@ export function demoRequest(method: string, input: string, body: Record<string, 
     const visible = detectionScope(false)
     return { total: visible.length, unsanctioned: visible.filter(d => d.classification === 'unsanctioned').length, high_risk: visible.filter(d => d.risk_score >= 71).length, unreviewed: visible.filter(d => d.analyst_status === 'new').length }
   }
-  if (path === '/dashboard/trend') return Array.from({ length: 30 }, (_, i) => ({ date: ago((29 - i) * 24).slice(0, 10), count: i > 19 && i < 29 ? 1 : 0 }))
+  if (path === '/dashboard/trend') {
+    const days = Number(params.get('days') ?? 30)
+    if (!Number.isInteger(days) || days < 7 || days > 90) throw new Error('Invalid trend window')
+    const start = ago(days * 24)
+    const counts = new Map<string, number>()
+    for (const detection of detectionScope(false)) {
+      if (detection.first_seen_at < start || detection.first_seen_at > ago(0)) continue
+      const day = detection.first_seen_at.slice(0, 10)
+      counts.set(day, (counts.get(day) ?? 0) + 1)
+    }
+    if (!counts.size) return []
+    return Array.from({ length: days + 1 }, (_, i) => {
+      const day = ago((days - i) * 24).slice(0, 10)
+      return { date: day + 'T00:00:00+00:00', count: counts.get(day) ?? 0 }
+    })
+  }
   if (path === '/dashboard/top-tools') return detectionScope(false).sort((a, b) => b.total_events_count - a.total_events_count).slice(0, Number(params.get('limit') || 10)).map(d => ({ name: d.entity_name, entity_type: d.entity_type, classification: d.classification, events_count: d.total_events_count, users_count: d.impacted_users_count, risk_score: d.risk_score }))
   if (path === '/dashboard/source-health') return [...['proxy', 'dns', 'endpoint', 'browser', 'oauth', 'instrumented', 'directory'].map((source, i) => ({ source_type: source, status: i === 3 || i === 6 ? 'inactive' : 'active', last_event: i === 6 ? null : ago(i === 3 ? 8 : .08), events_per_minute: i === 6 ? 0 : [3.2, 1.8, .5, 0, .2, .4][i], events_1h: i === 6 ? 0 : [192, 108, 30, 0, 12, 24][i], window_hours: 1 })), { source_type: 'network', status: 'active', last_event: networkEvents[0].timestamp, events_per_minute: 2 / 60, events_1h: 2, window_hours: 1 }]
   if (path === '/dashboard/evidence') return { window_days: 30, window_start: ago(720), window_end: ago(0), total_events: 1777 + networkEvents.length, by_category: [{ category: 'network', events: 1518 + networkEvents.length }, { category: 'endpoint', events: 89 }, { category: 'oauth', events: 42 }, { category: 'instrumented', events: 128 }], by_source: ['proxy', 'dns', 'endpoint', 'browser', 'oauth', 'instrumented', 'network'].map(source => ({ source_type: source, evidence_type: source, events: source === 'network' ? networkEvents.length : detections.filter(d => d.source_types.includes(source)).reduce((sum, d) => sum + d.total_events_count, 0) })), models: [{ provider: 'openai', model: 'gpt-4.1-mini', model_provenance: 'instrumented', events: 128 }], measurement: { model_known_events: 128, tokens_reported_events: 128, cost_reported_events: 0, input_tokens: 341200, output_tokens: 98400, cost_usd: null }, unique_users: 31, unique_devices: 27 }
