@@ -1,16 +1,109 @@
-import { useI18n } from '@/i18n'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Search, BookOpen } from 'lucide-react'
-import client from '@/api/client'
+import { BookOpen, Search } from 'lucide-react'
+import { listCatalogPage } from '@/api/catalog'
+import { useI18n } from '@/i18n'
 import type { CatalogItem } from '@/types'
 import ErrorAlert from '@/components/ui/ErrorAlert'
+import ResponsiveTable, { ResponsiveRow } from '@/components/ui/ResponsiveTable'
 import EmptyState from '@/components/ui/EmptyState'
 import { TableSkeleton } from '@/components/ui/LoadingSkeleton'
-export default function Catalog() {
-  const { tr, textLabel, enumLabel, formatNumber } = useI18n()
 
+const pageSize = 25
+const columns = ['Name', 'Category', 'Identifiers', 'Source', 'Status'] as const
+
+function CatalogRow({ item }: { item: CatalogItem }) {
+  const { tr, enumLabel, formatNumber } = useI18n()
+  const ids = [
+    item.domains, item.processes, item.extension_ids, item.oauth_app_ids, item.url_patterns,
+    item.local_ports, item.local_paths, item.container_patterns, item.user_agent_patterns,
+  ].filter(Boolean).flat()
+
+  return (
+    <ResponsiveRow>
+      <th role="rowheader" scope="row" className="text-left font-normal md:max-w-64">
+        <span className="block text-sm font-medium text-slate-100">{item.canonical_name}</span>
+        <span className="sr-only">{tr('Catalog ID')}</span>
+        <code className="select-all text-accent">{item.catalog_item_id}</code>
+      </th>
+      <td role="cell">
+        <span className="md:hidden">{tr('Category')} · </span>{enumLabel(item.category)}
+        <p className="mt-1 text-slate-400">{tr('Vendor')} · {item.vendor || '—'}</p>
+      </td>
+      <td role="cell" className="md:max-w-72">
+        <span className="md:hidden">{tr('Identifiers')} · </span>
+        {ids.length > 2 ? (
+          <details className="font-mono">
+            <summary className="cursor-pointer">{ids.slice(0, 2).join(', ')} <span className="text-accent">+{formatNumber(ids.length - 2)}</span></summary>
+            <p className="mt-1 text-slate-400">{ids.slice(2).join(', ')}</p>
+          </details>
+        ) : <code>{ids.join(', ') || '—'}</code>}
+      </td>
+      <td role="cell" className="text-slate-400"><span className="md:hidden">{tr('Source')} · </span>{item.source_of_truth}</td>
+      <td role="cell"><span className="md:hidden">{tr('Status')} · </span><span className="badge bg-surface-700">{enumLabel(item.status)}</span></td>
+    </ResponsiveRow>
+  )
+}
+
+export default function Catalog() {
+  const { tr, formatNumber } = useI18n()
+  const [draft, setDraft] = useState('')
   const [search, setSearch] = useState('')
-  const query = useQuery({ queryKey: ['catalog',search], queryFn: () => client.get<CatalogItem[]>(`/catalog?page_size=100&search=${encodeURIComponent(search)}`).then(r=>({ items:r.data,total:r.headers['x-total-count'] ? Number(r.headers['x-total-count']) : null })) })
-  return <div className="space-y-5"><div><p className="eyebrow mb-2">{tr("Detection knowledge")}</p><h1 className="page-heading">{tr("AI catalog")}</h1><p className="page-description">{tr("Known service identifiers used to match incoming evidence. Catalog entries are not proof of organizational use.")}</p></div><div className="relative max-w-md"><Search size={16} className="absolute left-3 top-3 text-slate-500"/><input className="field w-full !pl-10" aria-label={tr("Search catalog")} placeholder={tr("Search the catalog…")} value={search} onChange={e=>setSearch(e.target.value)}/></div>{query.isError ? <ErrorAlert onRetry={query.refetch}/> : query.isPending ? <TableSkeleton rows={6} columns={5}/> : !query.data.items.length ? <EmptyState icon={BookOpen} title={tr("No catalog entries found")} description={tr("Adjust your search or import the community catalog during deployment.")}/> : <><p className="text-xs text-slate-500">{query.data.total !== null ? tr('Showing {count} of {total} matching entries.', { count: formatNumber(query.data.items.length), total: formatNumber(query.data.total) }) : tr('Showing {count} matching entries (up to 100).', { count: formatNumber(query.data.items.length) })}</p><div className="stat-card p-0! overflow-x-auto"><table className="w-full text-sm"><thead className="text-left text-[10px] uppercase tracking-wider text-slate-500"><tr>{[tr("Name"), tr("Category"), tr("Vendor"), tr("Identifiers"), tr("Source"), tr("Status")].map(name=><th key={name} className="px-4 py-3">{textLabel(name)}</th>)}</tr></thead><tbody>{query.data.items.map(item=><tr key={item.catalog_item_id} className="data-row"><td className="px-4 py-4 font-medium">{item.canonical_name}</td><td className="px-4 py-4 text-xs text-slate-400">{enumLabel(item.category)}</td><td className="px-4 py-4 text-xs text-slate-400">{item.vendor || '—'}</td><td className="px-4 py-4 text-xs font-mono text-slate-400 max-w-xs truncate" title={[...(item.domains||[]), ...(item.processes||[])].join(', ')}>{[...(item.domains||[]), ...(item.processes||[])].slice(0,2).join(', ') || tr("Other identifiers")}</td><td className="px-4 py-4 text-xs text-slate-400">{item.source_of_truth}</td><td className="px-4 py-4"><span className="badge bg-surface-700 text-slate-300">{enumLabel(item.status)}</span></td></tr>)}</tbody></table></div></>}</div>
+  const [page, setPage] = useState(1)
+  const query = useQuery({
+    queryKey: ['catalog', { search, page, page_size: pageSize }],
+    queryFn: ({ signal }) => listCatalogPage({ search, page, page_size: pageSize }, signal),
+  })
+  const results = query.isSuccess ? query.data : undefined
+  const count = results?.items.length ?? 0
+  const offset = (page - 1) * pageSize
+  const hasNext = results && count > 0 && (results.total === null ? count === pageSize : offset + count < results.total)
+
+  function applySearch(value: string) {
+    const name = value.trim()
+    setDraft(name)
+    setSearch(name)
+    setPage(1)
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="eyebrow mb-2">{tr('Detection knowledge')}</p>
+        <h1 id="catalog-title" className="page-heading">{tr('AI catalog')}</h1>
+        <p className="page-description">{tr('Known service identifiers used to match incoming evidence. Catalog entries are not proof of organizational use.')}</p>
+      </div>
+      <form role="search" className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); applySearch(draft) }}>
+        <label className="flex min-w-0 flex-1 basis-72 items-center gap-3 text-sm text-slate-300 md:max-w-lg">
+          {tr('Search catalog')}
+          <input type="search" className="field flex-1" placeholder={tr('Name')}
+            value={draft} onChange={event => setDraft(event.target.value)} />
+        </label>
+        <button type="submit" className="primary-button"><Search size={16} aria-hidden="true" />{tr('Search')}</button>
+        <button type="button" className="secondary-button" disabled={!search && !draft} onClick={() => applySearch('')}>{tr('Clear')}</button>
+      </form>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-300">
+        <div role="status" className="min-w-0 [overflow-wrap:anywhere]">
+          {search && <span className="mr-3 text-accent">{tr('Name')} · {search}</span>}
+          {query.isPending ? tr('Loading results…') : count > 0 && results?.total != null
+            ? tr('{first}–{last} of {total}', { first: formatNumber(offset + 1), last: formatNumber(offset + count), total: formatNumber(results.total) })
+            : tr('Page {page}', { page: formatNumber(page) })}
+        </div>
+        <div className="flex gap-2">
+          <button type="button" className="secondary-button" disabled={page === 1} onClick={() => setPage(page - 1)}>{tr('Previous')}</button>
+          <button type="button" className="secondary-button" disabled={!hasNext} onClick={() => setPage(page + 1)}>{tr('Next')}</button>
+        </div>
+      </div>
+      {query.isError && <div role="alert"><ErrorAlert onRetry={() => query.refetch()} /></div>}
+      {query.isPending && <TableSkeleton rows={6} columns={columns.length} />}
+      {results && (count === 0 ? (
+        <EmptyState icon={BookOpen} title={tr('No catalog entries found')}
+          description={page === 1 ? tr('Adjust your search or import the community catalog during deployment.') : undefined} />
+      ) : (
+        <ResponsiveTable labelledBy="catalog-title" columns={columns}>
+          {results.items.map(item => <CatalogRow key={item.catalog_item_id} item={item} />)}
+        </ResponsiveTable>
+      ))}
+    </div>
+  )
 }
