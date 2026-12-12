@@ -26,6 +26,20 @@ components = load("component_scanner")
 source = load("component_source")
 
 
+@pytest.fixture
+def postgres_16_15(monkeypatch):
+    load_models().use_postgres_16_15(monkeypatch, components, source)
+
+
+def test_updated_postgres_identity_requires_the_current_pinned_patch():
+    with pytest.raises(ValueError, match="Complement component"):
+        plan(capture("postgres", "current-amd64"))
+    current = plan(load_models().capture("postgres"))
+    assert "cpe:2.3:a:postgresql:postgresql:16.16:*:*:*:*:*:*:*" in [
+        query for claim in current["components"] for query in claim["queries"]
+    ]
+
+
 def capture(service="postgres", arch="amd64"):
     return json.loads((FIXTURES / f"{service}-{arch}.json").read_text(encoding="utf-8"))
 
@@ -36,6 +50,7 @@ def plan(fixture):
 
 @pytest.mark.parametrize("service,count", [("postgres", 3), ("node-exporter", 4), ("redis", 2)])
 @pytest.mark.parametrize("arch", ["amd64", "arm64"])
+@pytest.mark.usefixtures("postgres_16_15")
 def test_actual_native_six_captures_preserve_observations_and_exact_native_inventory(service, count, arch):
     fixture = capture(service, arch)
     original = copy.deepcopy(fixture)
@@ -55,6 +70,7 @@ def test_actual_native_six_captures_preserve_observations_and_exact_native_inven
     assert fixture == original
 
 
+@pytest.mark.usefixtures("postgres_16_15")
 def test_exact_nine_query_plan():
     queries = [query for service in ("postgres", "node-exporter", "redis")
                for claim in plan(capture(service))["components"] for query in claim["queries"]]
@@ -72,6 +88,7 @@ def test_exact_nine_query_plan():
 
 @pytest.mark.parametrize("mutation", ["missing", "duplicate", "version", "path", "purl", "cpe", "file", "checksum",
                                      "disconnected", "unknown", "identityless", "unsupported"])
+@pytest.mark.usefixtures("postgres_16_15")
 def test_partition_refuses_incomplete_ambiguous_or_changed_captured_identity(mutation):
     fixture = capture()
     sbom = fixture["sbom"]
@@ -111,6 +128,7 @@ def test_partition_refuses_incomplete_ambiguous_or_changed_captured_identity(mut
 
 
 @pytest.mark.parametrize("mutation", ["missing", "duplicate", "path", "root", "id", "purl", "layer"])
+@pytest.mark.usefixtures("postgres_16_15")
 def test_trivy_unknown_exception_is_only_the_exact_original_main_module(mutation):
     fixture = capture()
     partition = plan(fixture)
@@ -151,6 +169,7 @@ def bind(fixture, directory):
 
 @pytest.mark.parametrize("service", ["postgres", "node-exporter"])
 @pytest.mark.parametrize("arch", ["amd64", "arm64"])
+@pytest.mark.usefixtures("postgres_16_15")
 def test_actual_historical_native_full_graph_and_terminal_anchor(service, arch, tmp_path):
     fixture = capture(service, arch)
     source_inputs(fixture, tmp_path)
@@ -169,6 +188,7 @@ def test_actual_old_source_cannot_project_current_recipe(service):
 
 
 @pytest.mark.parametrize("service", ["postgres", "node-exporter"])
+@pytest.mark.usefixtures("postgres_16_15")
 def test_actual_captured_native_recipe_and_locks_bind_matching_source_rootfs(service, tmp_path):
     fixture = capture(service, "current-amd64")
     source_inputs(fixture, tmp_path)
@@ -213,6 +233,7 @@ def zlib_pg_model():
             for value in environment]
     graph[3]["op"]["Op"]["exec"]["meta"]["args"][-1] = runs[0]
     graph[7]["op"]["Op"]["exec"]["meta"]["args"][-1] = runs[1]
+    graph[12]["op"]["Op"]["exec"]["meta"]["env"] = list(source.PG_ENV)
     graph[12]["op"]["Op"]["exec"]["meta"]["args"][-1] = runs[2].split(None, 1)[1]
     graph[12]["inputs"].append("step7:0")
     graph[12]["op"]["Op"]["exec"]["mounts"].append(
@@ -227,6 +248,7 @@ def test_updated_postgres_zlib_graph_has_exact_readonly_build_edge_and_unchanged
         "buildConfig"]["llbDefinition"]
     assert len(graph) == 14 and graph[12]["inputs"] == ["step11:0", "step7:0"]
     assert graph[12]["op"]["Op"]["exec"]["meta"]["env"] == source.PG_ENV
+    assert "PG_VERSION=16.16" in source.PG_ENV
     compiler = next(line.split()[1] for line in (ROOT / "deploy/service-builds/Dockerfile.postgres").read_text()
                     .splitlines() if line.startswith("FROM golang:"))
     assert graph[3]["op"]["Op"]["exec"]["meta"]["env"] == source.go_environment(compiler)
@@ -280,6 +302,7 @@ def test_pre_zlib_postgres_capture_cannot_bind_the_updated_checkout():
                                      "terminal", "stack", "media", "ambiguous", "recipe", "source", "module",
                                      "prefix", "copy-stack", "copy-ambiguous", "extra-request", "extra-source",
                                      "node-identities"])
+@pytest.mark.usefixtures("postgres_16_15")
 def test_source_projection_refuses_decoys_wrong_dataflow_or_subject(mutation, tmp_path):
     fixture = capture()
     source_inputs(fixture, tmp_path)

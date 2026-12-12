@@ -22,9 +22,9 @@ APP_IMAGES = ("api", "worker", "collector", "test", "frontend")
 BUILD_IMAGES = ("python", "node", "nginx", "trivy", "buildkit", "sbom-generator", "golang",
                 "postgres-base", "clickhouse-base", "redis-base", "node-exporter-base", "prometheus-base")
 ROLES = {**dict.fromkeys(BUILD_IMAGES, "build-only"), **dict.fromkeys(SERVICES, "derived-runtime")}
-VERSIONS = {"postgres": "16.15", "clickhouse": "25.8.33.6", "redis": "7.4.11", "node-exporter": "1.12.1",
+VERSIONS = {"postgres": "16.16", "clickhouse": "25.8.33.6", "redis": "7.4.11", "node-exporter": "1.12.1",
             "prometheus": "3.15.0"}
-SERVICE_BASES = {"postgres-base": "postgres:16.15-alpine3.24",
+SERVICE_BASES = {"postgres-base": "postgres:16.16-alpine3.24",
                  "clickhouse-base": "clickhouse/clickhouse-server:25.8.33.6-alpine",
                  "redis-base": "redis:7.4.11-alpine3.21",
                  "node-exporter-base": "quay.io/prometheus/node-exporter:v1.12.1",
@@ -41,35 +41,52 @@ GO_DELTAS = {
     "gosu": (("go 1.20\n", "go 1.25.0\n"),
              ("github.com/moby/sys/user v0.1.0\n", "github.com/moby/sys/user v0.4.1\n"),
              ("golang.org/x/sys v0.1.0", "golang.org/x/sys v0.44.0")),
-    "node-exporter": (("go 1.25.0\n", "go 1.26.0\n"), ("golang.org/x/sys v0.47.0", "golang.org/x/sys v0.49.0"),
-                      ("golang.org/x/crypto v0.54.0", "golang.org/x/crypto v0.58.1-0.20261009181718-2f1f834330b2"),
-                      ("golang.org/x/net v0.57.0", "golang.org/x/net v0.62.0"),
-                      ("golang.org/x/sync v0.22.0", "golang.org/x/sync v0.24.0"),
-                      ("golang.org/x/text v0.40.0", "golang.org/x/text v0.43.0")),
-    "prometheus": (("golang.org/x/sync v0.22.0", "golang.org/x/sync v0.24.0"),
-                   ("golang.org/x/sys v0.47.0", "golang.org/x/sys v0.49.0"),
-                   ("golang.org/x/text v0.41.0", "golang.org/x/text v0.43.0"),
-                   ("golang.org/x/crypto v0.56.0", "golang.org/x/crypto v0.58.1-0.20261009181718-2f1f834330b2"),
-                   ("golang.org/x/net v0.58.0", "golang.org/x/net v0.62.0"),
-                   ("golang.org/x/term v0.45.0", "golang.org/x/term v0.47.0")),
+    "node-exporter": (("go 1.25.0\n", "go 1.26.0\n"), ("golang.org/x/sys v0.47.0", "golang.org/x/sys v0.50.0"),
+                      ("golang.org/x/crypto v0.54.0", "golang.org/x/crypto v0.60.0"),
+                      ("golang.org/x/net v0.57.0", "golang.org/x/net v0.64.0"),
+                      ("golang.org/x/sync v0.22.0", "golang.org/x/sync v0.25.0"),
+                      ("golang.org/x/text v0.40.0", "golang.org/x/text v0.44.0")),
+    "prometheus": (("github.com/klauspost/compress v1.20.0", "github.com/klauspost/compress v1.20.2"),
+                   ("golang.org/x/sync v0.22.0", "golang.org/x/sync v0.25.0"),
+                   ("golang.org/x/sys v0.47.0", "golang.org/x/sys v0.50.0"),
+                   ("golang.org/x/text v0.41.0", "golang.org/x/text v0.44.0"),
+                   ("golang.org/x/crypto v0.56.0", "golang.org/x/crypto v0.60.0"),
+                   ("golang.org/x/net v0.58.0", "golang.org/x/net v0.64.0"),
+                   ("golang.org/x/term v0.45.0", "golang.org/x/term v0.48.0")),
 }
-APK_VERSIONS = {"postgres": ("v3.24", {"zlib": "1.3.2-r1"}),
-                "clickhouse": ("v3.24", {"libcrypto3": "3.5.9-r0", "libssl3": "3.5.9-r0", "zlib": "1.3.2-r1",
-                                        "musl": "1.2.6-r3", "musl-utils": "1.2.6-r3"}),
-                "redis": ("v3.21", {"libcrypto3": "3.3.7-r2", "libssl3": "3.3.7-r2", "zlib": "1.3.2-r1"})}
+BUSYBOX = {release: dict.fromkeys(("busybox", "busybox-binsh", "ssl_client"), version)
+           for release, version in (("v3.24", "1.37.0-r32"), ("v3.21", "1.37.0-r15"))}
+APK_VERSIONS = {"postgres": ("v3.24", {"zlib": "1.4-r0", "libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0",
+                                      **BUSYBOX["v3.24"]}),
+                "clickhouse": ("v3.24", {"libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0", "zlib": "1.4-r0",
+                                        "musl": "1.2.6-r3", "musl-utils": "1.2.6-r3", **BUSYBOX["v3.24"]}),
+                "redis": ("v3.21", {"libcrypto3": "3.3.7-r2", "libssl3": "3.3.7-r2", "zlib": "1.4-r0",
+                                   **BUSYBOX["v3.21"]})}
 APK_BYTES = {
+    ("v3.24", "x86_64", "busybox"): ("5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b", 504768),
+    ("v3.24", "x86_64", "busybox-binsh"): ("d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b", 1565),
+    ("v3.24", "x86_64", "ssl_client"): ("4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739", 4683),
+    ("v3.24", "aarch64", "busybox"): ("eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00", 521968),
+    ("v3.24", "aarch64", "busybox-binsh"): ("532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5", 1542),
+    ("v3.24", "aarch64", "ssl_client"): ("35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97", 5068),
+    ("v3.21", "x86_64", "busybox"): ("67e1e173513bb4d066b8961c3c3c445822567a744d5ed3b3a2c1eb384077cd5c", 506066),
+    ("v3.21", "x86_64", "busybox-binsh"): ("4954cf9708800af5ec91606b746e08e1553ea13b0e3a807e6147c06c5cdaa5bd", 1512),
+    ("v3.21", "x86_64", "ssl_client"): ("478b3e128a19f09bd77344101f0ee212dfb7e9a4a4fa0044df6c308cda2778b9", 4642),
+    ("v3.21", "aarch64", "busybox"): ("2e68f256500e52f2a99b82d19a9499fa8bd8c4ef5621eeec0a575618811b9130", 524961),
+    ("v3.21", "aarch64", "busybox-binsh"): ("172a21fac20f22e96424f187bf5bc8a57bf515180693df1f0225c19aeffd13d5", 1491),
+    ("v3.21", "aarch64", "ssl_client"): ("2667d7f96ede5377d11888c7c9d2c2aa10465beac6febccd44e4ce34c368e102", 5022),
     ("v3.21", "x86_64", "libcrypto3"): ("3c6fb1c90a974ef0fc83687868712340ca3df3ef5206cfc79fd81ff16f22596a", 1830965),
     ("v3.21", "x86_64", "libssl3"): ("00e674d00a80c9808580546dd388093c1c67f21628a9d70e27628bddc86a31e8", 358256),
     ("v3.21", "aarch64", "libcrypto3"): ("2303cca13dc8bba5798744a68abd07530abb35ab339d9cc4640fc53276049af0", 2149751),
     ("v3.21", "aarch64", "libssl3"): ("d494a0a211dd78a8055c24885fc06375eabb79c82ae797f7f694cefbf3653b79", 349337),
-    ("v3.24", "x86_64", "libcrypto3"): ("6632d758d8f5e9ea3b650fe966f23bbf9a202f8b8dceecac93da135dec5e3689", 1980198),
-    ("v3.24", "x86_64", "libssl3"): ("05e3393fb95aa5751ca2f9d242f659f6cff82c1cc7767cc2df4a086f7ad01877", 381860),
-    ("v3.24", "aarch64", "libcrypto3"): ("2676a2b0b6e23ea2edccf3ee982b9842a665d52603d047de3d0a185dc316d983", 2286800),
-    ("v3.24", "aarch64", "libssl3"): ("20ac252b276d73f2c69c1d25f84537c7fba81caefc026c6be1094b394af2082e", 373023),
-    ("v3.21", "x86_64", "zlib"): ("52ed3729bec11d63313f38ade503d40650bb57a36ec72a0050619391fb6bfd5e", 55400),
-    ("v3.21", "aarch64", "zlib"): ("47bdb66edfddca8b64438369affabd9debc05159aa1bff5c26027270cb28b3f7", 54390),
-    ("v3.24", "x86_64", "zlib"): ("63aeea03c15a2f9018f81805cfc8aa926bdf5cd68921f22149c2fbb5d0ee9f47", 56210),
-    ("v3.24", "aarch64", "zlib"): ("1f77a542ac6634761b9fe38d8bdca19b154071dcfa25432e73f2bc8a0740a33f", 54334),
+    ("v3.24", "x86_64", "libcrypto3"): ("4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817", 1981271),
+    ("v3.24", "x86_64", "libssl3"): ("f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4", 383411),
+    ("v3.24", "aarch64", "libcrypto3"): ("98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2", 2288433),
+    ("v3.24", "aarch64", "libssl3"): ("48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4", 374376),
+    ("v3.21", "x86_64", "zlib"): ("a88ff332b239e7efa688a04832da72687fe3701a952b92c9422b3dc985a3c220", 56213),
+    ("v3.21", "aarch64", "zlib"): ("05b5663e2559dcd4b0914b946e358f34830c6897ed73404cdfa958ea3b0d0b46", 55004),
+    ("v3.24", "x86_64", "zlib"): ("7b05bc778b8b25cd880835b40114182bd4d1581717504d0129c810c0a14291cb", 56761),
+    ("v3.24", "aarch64", "zlib"): ("d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de", 55056),
     ("v3.24", "x86_64", "musl"): ("e142255d0fa397f14318996bc10378093dcc069dc3dd1b6818c8f28a789c21da", 415466),
     ("v3.24", "x86_64", "musl-utils"): ("47263d05842c5e12d01e0369e5b5bea51733323501c00ca21968a5102de137ca", 13598),
     ("v3.24", "aarch64", "musl"): ("2e17864102278d9049c3a56f1bceed9e8cf287065617e579325123443daed8a5", 417730),
@@ -173,7 +190,7 @@ def check_service_builds(root: Path, images: dict) -> dict:
     manifest = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_service_manifest_object)
     if not isinstance(manifest, dict) or type(manifest.get("schema")) is not int or \
             type(manifest.get("recipe_version")) is not int or \
-            manifest.get("schema") != 1 or manifest.get("recipe_version") != 5 or \
+            manifest.get("schema") != 1 or manifest.get("recipe_version") != 6 or \
             set(manifest.get("services", {})) != set(SERVICES):
         raise ValueError("Incomplete or unknown maintained service manifest")
     files = {f"requirements/service-builds/{component}/{name}"
@@ -196,19 +213,19 @@ def check_service_builds(root: Path, images: dict) -> dict:
         if version != VERSIONS[name] or service.get("base") != name + "-base" or \
                 service.get("dockerfile") != images[name]["dockerfile"] or \
                 service.get("runtime_tag") != images[name]["reference"] or \
-                images[name]["reference"] != f"shadai/{name}:{version}-maintained.5":
+                images[name]["reference"] != f"shadai/{name}:{version}-maintained.6":
             raise ValueError(f"Maintained service recipe/reference mismatch: {name}")
-    if manifest.get("toolchain") != {"version": "go1.26.10", "image": "golang", "goproxy": "https://proxy.golang.org",
+    if manifest.get("toolchain") != {"version": "go1.27.5", "image": "golang", "goproxy": "https://proxy.golang.org",
                                      "gosumdb": "sum.golang.org", "gotoolchain": "local"}:
         raise ValueError("Maintained Go toolchain or checksum database mismatch")
-    if not images["golang"]["reference"].startswith("golang:1.26.10-alpine3.24@sha256:"):
+    if not images["golang"]["reference"].startswith("golang:1.27.5-alpine3.24@sha256:"):
         raise ValueError("Maintained Go image must use the exact approved compiler version")
     recipes = {name: (root / images[name]["dockerfile"]).read_text(encoding="utf-8") for name in SERVICES}
     for name, recipe in recipes.items():
         bases = re.findall(r"(?m)^FROM (\S+)", recipe)
         if bases != [images["golang"]["reference"], images[name + "-base"]["reference"]]:
             raise ValueError("Maintained recipe must use its exact compiler/fetch and service base images")
-        if maintenance_recipe_labels(recipe) != ["5"]:
+        if maintenance_recipe_labels(recipe) != ["6"]:
             raise ValueError("Maintained recipe label must use the approved global revision")
     components = manifest.get("components", {})
     if type(components) is not dict or set(components) != set(GO_COMPONENTS):
@@ -322,9 +339,30 @@ def inventory(root: Path = ROOT) -> dict:
     return images
 
 
-def check_references(root: Path = ROOT) -> None:
+def _check_apk_archives(packages: dict) -> None:
+    """Probe only validated, immutable inputs. Native builds still verify APK signatures."""
+    checked = set()
+    for architectures in packages.values():
+        for records in architectures.values():
+            for record in records:
+                url = record["url"]
+                if url in checked:
+                    continue
+                try:
+                    with urllib.request.urlopen(url, timeout=30) as response:
+                        data = response.read(record["bytes"] + 1)
+                except OSError as exc:
+                    raise ValueError(f"Cannot retrieve pinned APK: {url}") from exc
+                if len(data) != record["bytes"] or hashlib.sha256(data).hexdigest() != record["sha256"]:
+                    raise ValueError(f"Pinned APK size or SHA256 mismatch: {url}")
+                checked.add(url)
+
+
+def check_references(root: Path = ROOT, *, apk_archives: bool = False) -> None:
     images = inventory(root)
-    check_service_builds(root, images)
+    manifest = check_service_builds(root, images)
+    if apk_archives:
+        _check_apk_archives(manifest["packages"])
     references = {value["reference"] for value in images.values()}
     bases = {image["reference"] for image in images.values() if image["role"] == "build-only"}
     for path in [*sorted((root / "docker").glob("Dockerfile.*")), root / "frontend/Dockerfile",
@@ -396,12 +434,15 @@ def check_registry(images: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registry", action="store_true", help="Read official public Docker registry metadata")
+    parser.add_argument("--apk-archives", action="store_true", help="Download and check each pinned Alpine archive")
     parser.add_argument("--reference", choices=tuple(inventory()), help="Print one recorded reference for CI")
     args = parser.parse_args()
     if args.reference:
+        if args.apk_archives:
+            parser.error("--apk-archives cannot be combined with --reference")
         print(inventory()[args.reference]["reference"])
         return
-    check_references()
+    check_references(apk_archives=args.apk_archives)
     if args.registry:
         check_registry(inventory())
     print("PASS: immutable official bases and exact maintained runtime recipes")

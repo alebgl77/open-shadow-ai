@@ -1,0 +1,92 @@
+// After npm run build: node tooling/demo-smoke.mjs [temporary-screenshot-directory]
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { chromium, expect } from '@playwright/test'
+import { preview } from 'vite'
+
+const output = process.argv[2]
+if (output) await mkdir(output, { recursive: true })
+const locales = [
+  ['en', 'Discoveries', 'Confidence'],
+  ['fr', 'Découvertes', 'Confiance'],
+  ['zh-CN', '发现', '置信度'],
+]
+
+async function checkLayout(page, name) {
+  // The app shell scrolls independently. Tables may scroll inside their own wrappers.
+  await page.evaluate(() => document.fonts.ready)
+  const overflow = await page.locator('html, body, header, main').evaluateAll(elements =>
+    elements.filter(el => el.scrollWidth > el.clientWidth + 1)
+      .map(el => [el.tagName, el.scrollWidth, el.clientWidth]))
+  if (output) await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled' })
+  if (overflow.length) {
+    console.log('Overflowing elements', await page.locator('main *').evaluateAll(nodes => nodes
+      .filter(el => el.getBoundingClientRect().right > window.innerWidth && !el.closest('table'))
+      .map(el => [el.tagName, el.getAttribute('class'), el.clientWidth, el.scrollWidth]).slice(0, 12)))
+  }
+  expect(overflow, name + ' horizontal overflow').toEqual([])
+}
+
+async function exercise(browser, origin, [locale, title, confidence], width) {
+  const label = `${locale}-${width}`
+  const page = await browser.newPage({ viewport: { width, height: width === 360 ? 800 : 1000 } })
+  page.setDefaultTimeout(10_000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  // Simulate a signed-out visitor. No real API, directory or external service is needed.
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url())
+    if (url.origin === origin) {
+      if (url.pathname === '/api/v1/auth/session') return route.fulfill({ status: 401, json: {} })
+      if (!url.pathname.startsWith('/api/')) return route.continue()
+    }
+    errors.push('Unexpected request: ' + url.pathname)
+    return route.abort()
+  })
+
+  await page.goto(origin + '/demo')
+  await expect(page).toHaveURL(origin + '/dashboard')
+  await page.locator('header').getByRole('combobox').selectOption(locale)
+  await expect(page.locator('html')).toHaveAttribute('lang', locale)
+  const main = page.getByRole('main')
+  await expect(main.getByRole('link', { name: 'ChatGPT', exact: true })).toBeVisible()
+  await checkLayout(page, 'dashboard-' + label)
+  if (locale === 'en') {
+    const week = main.getByRole('button', { name: '7 days', exact: true })
+    await week.click()
+    await expect(week).toHaveAttribute('aria-pressed', 'true')
+  }
+
+  if (width === 360) await page.locator('button[aria-controls="app-navigation"]').click()
+  await page.getByRole('navigation').getByRole('link', { name: title, exact: true }).click()
+  await expect(main.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
+  const table = main.getByRole('table', { name: title })
+  const chatGPT = table.getByRole('link', { name: 'ChatGPT', exact: true })
+  await expect(chatGPT).toBeVisible()
+  await main.locator('button[aria-controls="discovery-filters"]').click()
+  await main.getByRole('combobox', { name: confidence, exact: true }).selectOption('high')
+  await expect(page).toHaveURL(/\/discoveries\?[^#]*\bconfidence_level=high(?:&|$)/)
+  await expect(chatGPT).toHaveCount(0)
+  await expect(table.getByRole('link', { name: 'Ollama', exact: true })).toBeVisible()
+  await checkLayout(page, 'discoveries-' + label)
+  expect(errors, label).toEqual([])
+  await page.close()
+  console.log('PASS demo', label)
+}
+
+const server = await preview({
+  root: join(import.meta.dirname, '..'),
+  configFile: false,
+  preview: { host: '127.0.0.1', port: 0, strictPort: true },
+})
+let browser
+try {
+  const origin = 'http://127.0.0.1:' + server.httpServer.address().port
+  browser = await chromium.launch()
+  for (const locale of locales) {
+    for (const width of [1440, 360]) await exercise(browser, origin, locale, width)
+  }
+} finally {
+  await browser?.close()
+  await server.close()
+}

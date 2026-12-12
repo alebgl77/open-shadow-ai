@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { Link } from 'react-router-dom'
@@ -9,12 +9,12 @@ import { NETWORK_NOTICE, NETWORK_PROTOCOLS, getNetworkEvent, getNetworkEvents, n
 import { buildGraph, neighbors, type Graph, type GraphNode, type Selection } from '@/components/cartography/model'
 import { loadCatalog, loadCatalogItem, loadInventory, loadRelations } from '@/components/cartography/data'
 import Radars from '@/components/cartography/Radars'
+import Scene from '@/components/cartography/Scene'
 import { buildRadars, relationKey, type RadarSelection } from '@/components/cartography/radar'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import type { MessageKey } from '@/i18n/messages'
 import '@/components/cartography/cartography.css'
 
-const Scene = lazy(() => import('@/components/cartography/Scene'))
 const PAGE_SIZE = 20
 const statusOf = (error: unknown) => isAxiosError(error) ? error.response?.status : undefined
 const INSTALL_LABELS: Record<string, MessageKey> = { store: 'Store', user: 'User-installed', unpacked: 'Unpacked', external: 'External installer', policy: 'Policy', component: 'Browser component', orphan: 'Orphan', unknown: 'Unknown source', '': 'Source not reported' }
@@ -36,6 +36,7 @@ function CartographyWorkspace({ scope }: { scope: readonly [string, number, stri
   const [kind, setKind] = useState<'all' | 'network' | 'installation'>('all'), [category, setCategory] = useState(''), [search, setSearch] = useState('')
   const [view, setView] = useState<'3d' | '2d'>('3d'), [unavailable, setUnavailable] = useState(false)
   const [selection, setSelection] = useState<Selection>(null), [closed, setClosed] = useState(false), [denied, setDenied] = useState(false)
+  const [listTrigger, setListTrigger] = useState<HTMLButtonElement | null>(null)
   const [radarOrigin, setRadarOrigin] = useState<RadarOrigin | null>(null), [radarFocus, setRadarFocus] = useState<RadarFocus | null>(null)
   const deniedRef = useRef(false), mounted = useRef(true)
   const prefix = useMemo(() => ['cartography', ...scope], [scope[0], scope[1], scope[2]]) // Session identity is deliberately part of every key.
@@ -56,7 +57,7 @@ function CartographyWorkspace({ scope }: { scope: readonly [string, number, stri
   }, [queries, prefix])
   useEffect(() => {
     if (!denied) return
-    setSelection(null); setRadarOrigin(null); setRadarFocus(null); void queries.cancelQueries({ queryKey: prefix }).then(() => queries.removeQueries({ queryKey: prefix }))
+    setSelection(null); setListTrigger(null); setRadarOrigin(null); setRadarFocus(null); void queries.cancelQueries({ queryKey: prefix }).then(() => queries.removeQueries({ queryKey: prefix }))
   }, [denied, queries, prefix])
   const network = useQuery({ queryKey: [...prefix, 'relations', hours, protocol], queryFn: ({ signal }) => guard(() => loadRelations(hours, protocol, signal)), enabled: !denied, retry: false })
   const inventory = useQuery({ queryKey: [...prefix, 'inventory'], queryFn: ({ signal }) => guard(() => loadInventory(signal)), enabled: !denied, retry: false })
@@ -72,12 +73,23 @@ function CartographyWorkspace({ scope }: { scope: readonly [string, number, stri
   const nodeLabel = useCallback((node: GraphNode) => node.label || (node.kind === 'ip' ? tr('Source address not observed') : node.kind === 'host' ? tr('Host label not reported') : tr('Hostname not observed')), [tr])
   const labels = useMemo(() => new Map(graph.nodes.map(node => [node.id, nodeLabel(node)])), [graph, nodeLabel])
   const focusedLabels = useMemo(() => new Map(focusedGraph?.nodes.map(node => [node.id, nodeLabel(node)])), [focusedGraph, nodeLabel])
-  const choose = (value: Selection) => { setRadarOrigin(null); setRadarFocus(null); setClosed(false); setSelection(value) }
-  const resetSelection = () => { setSelection(null); setClosed(false) }
+  const choose = (value: Selection, trigger: HTMLButtonElement | null = null) => {
+    setRadarOrigin(null); setRadarFocus(null); setClosed(false)
+    setListTrigger(trigger); setSelection(value)
+  }
+  const resetSelection = () => { setListTrigger(null); setSelection(null); setClosed(false) }
+  const closeDetail = () => {
+    setListTrigger(null); setSelection(null); setClosed(true)
+    const auth = useAuthStore.getState()
+    if (listTrigger?.isConnected && !deniedRef.current && auth.cartographyDeniedSession !== scope[1] &&
+      auth.isAuthenticated && auth.mode === scope[0] && auth.session === scope[1] && auth.user?.role === scope[2]) {
+      listTrigger.focus()
+    }
+  }
   const closeRadar = () => { setRadarOrigin(null); setRadarFocus(null) }
   const chooseAxis = (axis: RadarSelection) => {
     if (!network.data || network.isError || network.isFetching || denied) return
-    setSelection(null); setClosed(true); setRadarFocus(null)
+    setListTrigger(null); setSelection(null); setClosed(true); setRadarFocus(null)
     setRadarOrigin({ axis, network: network.data, revision: networkRevision, hours, protocol, catalogRevision })
   }
   const inspectRadar = (row: NetworkRelation, trigger: HTMLButtonElement) => {
@@ -97,14 +109,17 @@ function CartographyWorkspace({ scope }: { scope: readonly [string, number, stri
   useEffect(() => {
     if (denied || closed || radarAxis) return
     const exists = selection?.kind === 'node' ? graph.nodes.some(node => node.id === selection.id) : graph.edges.some(edge => edge.id === selection?.id)
-    if (!exists) setSelection(graph.edges.length ? { kind: 'edge', id: graph.edges[0].id } : null)
+    if (!exists) {
+      setListTrigger(null)
+      setSelection(graph.edges.length ? { kind: 'edge', id: graph.edges[0].id } : null)
+    }
   }, [graph, selection, closed, denied, radarAxis])
   const categories = [...new Set(catalog.data?.items.map(item => item.category) || [])].sort()
   const onUnavailable = useCallback(() => { setUnavailable(true); setView('2d') }, [])
   const pending = network.isPending || inventory.isPending
   if (denied) return <section role="alert" className="stat-card"><Shield className="text-amber-300 mb-3"/><h1 className="page-heading">{tr('Cartography access denied')}</h1><p className="page-description">{tr('Your permissions changed. Cartography data has been cleared. Sign in again to continue.')}</p></section>
   return <div className="cartography">
-    <header className="cart-heading"><div><p className="eyebrow">{tr('Evidence topology')}</p><h1 className="page-heading">{tr('AI cartography')}</h1><p className="page-description">{tr('Explore observed connections and reported installations. Follow each relationship back to its evidence.')}</p></div><div className="cart-mode" role="group" aria-label={tr('Cartography display')}><button aria-pressed={view === '3d'} onClick={() => { setUnavailable(false); setView('3d') }}><Box size={15}/>3D</button><button aria-pressed={view === '2d'} onClick={() => setView('2d')}><Network size={15}/>{tr('List view')}</button></div></header>
+    <header className="cart-heading"><div><p className="eyebrow">{tr('Evidence topology')}</p><h1 className="page-heading">{tr('AI cartography')}</h1><p className="page-description">{tr('Explore observed connections and reported installations. Follow each relationship back to its evidence.')}</p></div><div className="cart-mode" role="group" aria-label={tr('Cartography display')}><button aria-pressed={view === '3d'} onClick={() => { setListTrigger(null); setUnavailable(false); setView('3d') }}><Box size={15}/>3D</button><button aria-pressed={view === '2d'} onClick={() => setView('2d')}><Network size={15}/>{tr('List view')}</button></div></header>
     <div className="cart-toolbar">
       <label>{tr('Observation window')}<select className="field" value={hours} onChange={event => { setHours(Number(event.target.value)); closeRadar(); resetSelection() }}>{[24, 168].map(value => <option key={value} value={value}>{tr('Last {hours} hours', { hours: formatNumber(value) })}</option>)}</select></label>
       <label>{tr('Protocol')}<select className="field" value={protocol || ''} onChange={event => { setProtocol(event.target.value as NetworkProtocol || undefined); closeRadar(); resetSelection() }}><option value="">{tr('All protocols')}</option>{NETWORK_PROTOCOLS.map(value => <option key={value}>{value}</option>)}</select></label>
@@ -118,27 +133,73 @@ function CartographyWorkspace({ scope }: { scope: readonly [string, number, stri
     {inventory.isError && <ErrorAlert message={tr('The extension inventory is unavailable. No sample data has been substituted.')} onRetry={() => void inventory.refetch()}/>}
     {catalog.isError && <p role="status" className="cart-note">{tr('Service labels are unavailable. Observed hostnames are still shown.')}</p>}
     {unavailable && <p className="cart-note" role="status">{tr('3D is unavailable on this device. All relationships and evidence remain available in the list.')}</p>}
+    {graph.omittedEdges > 0 && <p className="cart-note cart-limit" role="status">{tr('Graph display is bounded to 160 nodes and 320 relationships.')} {tr('{count} loaded relationships omitted from the graph', { count: formatNumber(graph.omittedEdges) })}</p>}
     <div className={`cart-workspace ${selection ? 'cart-has-detail' : ''}`}>
       <section className="cart-visual" aria-label={tr('Cartography graph')}>
         <div className="cart-visual-top"><span className="eyebrow">{tr('Observed relationships')}</span><span>{tr('{count} represented observations', { count: formatNumber(graph.representedObservations) })} · {tr('{count} represented installations', { count: formatNumber(graph.representedInstallations) })}</span></div>
         {pending && <p className="cart-loading" role="status">{tr('Loading cartography…')}</p>}
-        {!pending && !graph.edges.length ? <div className="cart-empty"><Network size={34}/><h2>{tr('No relationships in this selection')}</h2><p>{tr('An empty result does not establish the absence of network activity or AI use.')}</p></div> : view === '3d' ? <Suspense fallback={<p className="cart-loading" role="status">{tr('Loading 3D scene…')}</p>}><Scene graph={graph} selection={selection} onSelect={choose} onUnavailable={onUnavailable} labels={labels}/></Suspense> : <div className="cart-table-scroll"><table className="cart-table"><caption className="sr-only">{tr('Observed relationships')}</caption><thead><tr><th>{tr('Source')}</th><th>{tr('AI tool / service')}</th><th>{tr('Evidence type')}</th><th>{tr('Trace')}</th></tr></thead><tbody>{graph.edges.map(edge => <tr key={edge.id}><td><button onClick={() => choose({ kind: 'node', id: edge.source })}>{labels.get(edge.source)}</button><small>{tr(graph.nodes.find(node => node.id === edge.source)?.kind === 'host' ? 'Reported host label' : 'Source address')}</small></td><td><button onClick={() => choose({ kind: 'node', id: edge.target })}>{labels.get(edge.target)}</button></td><td>{tr(edge.kind === 'network' ? 'Network observation' : 'Reported installation')}{edge.network && <small>{edge.network.protocol} · {formatNumber(edge.network.observations)}</small>}</td><td><button onClick={() => choose({ kind: 'edge', id: edge.id })}>{tr('Inspect relationship')}</button></td></tr>)}</tbody></table></div>}
+        {!pending && !graph.edges.length && <div className="cart-empty"><Network size={34}/><h2>{tr('No relationships in this selection')}</h2><p>{tr('An empty result does not establish the absence of network activity or AI use.')}</p></div>}
+        {graph.edges.length > 0 && (view === '3d' ?
+          <Scene graph={graph} selection={selection} onSelect={choose} onUnavailable={onUnavailable} labels={labels}/> :
+          <RelationshipTable graph={graph} labels={labels} selection={selection} choose={choose}/>
+        )}
         <ul className="cart-legend" aria-label={tr('Graph legend')}>{(['ip', 'host', 'service', 'unmatched'] as const).map(type => <li key={type}><i data-kind={type}/>{tr(type === 'ip' ? 'Source IP' : type === 'host' ? 'Reported host label' : type === 'service' ? 'Catalog service' : 'Unidentified host / extension')}</li>)}</ul>
       </section>
-      {selection && <Detail key={`${selection.kind}:${selection.id}:${hours}:${protocol || ''}`} graph={graph} selection={selection} labels={labels} hours={hours} prefix={prefix} guard={guard} choose={choose} close={() => { setSelection(null); setClosed(true) }} />}
+      {selection && <Detail key={`${selection.kind}:${selection.id}:${hours}:${protocol || ''}`} graph={graph} selection={selection} labels={labels} hours={hours} prefix={prefix} guard={guard}
+        focusOnOpen={!!listTrigger} choose={value => choose(value, listTrigger)} close={closeDetail} />}
     </div>
     <Radars protocols={radars.protocols} families={radars.families} network={network.isError ? undefined : network.data} catalog={catalog.isSuccess ? catalog.data.items : undefined} catalogCapped={!!catalog.data?.capped} networkLoading={network.isPending} catalogLoading={catalog.isPending} selected={radarAxis} onSelect={chooseAxis} onClose={closeRadar} onInspect={inspectRadar} focusedKey={radarAxis && radarFocus ? relationKey(radarFocus.row) : undefined}
       detail={radarAxis && radarFocus && focusedGraph && <Detail key={`radar:${relationKey(radarFocus.row)}:${radarFocus.selection.kind}:${radarFocus.selection.id}:${hours}:${protocol || ''}`} graph={focusedGraph} selection={radarFocus.selection} labels={focusedLabels} hours={hours} prefix={prefix} guard={guard} isolated choose={value => { if (value) setRadarFocus({ ...radarFocus, selection: value }) }} close={closeRadarFocus} />}/>
-    {graph.omittedEdges > 0 && <p className="cart-note" role="status">{tr('Graph display is bounded to 160 nodes and 320 relationships.')} {tr('{count} loaded relationships omitted from the graph', { count: formatNumber(graph.omittedEdges) })}</p>}
     {(network.data?.truncated || inventory.data?.truncated) && <p className="cart-note" role="status">{network.data?.truncated && tr('Server relation limit reached.')}{' '}{inventory.data?.truncated && tr('Inventory page limit reached.')}{' '}{tr('Search, category and relationship filters apply to loaded evidence. Change the window or protocol to request another network selection.')}{' '}<Link to={`/network?hours=${hours}${protocol ? `&protocol=${protocol}` : ''}`} className="text-accent">{tr('Open network observations')}</Link>{' · '}<Link to="/extensions?view=inventory" className="text-accent">{tr('Open the complete inventory')}</Link></p>}
     <p className="cart-note">{network.data && !network.isError && tr('Server returned {represented} of {total} network relationships.', { represented: formatNumber(network.data.represented_relations), total: formatNumber(network.data.total_relations) })}{' '}{inventory.data && !inventory.isError && tr('Loaded {represented} of {total} retained installations.', { represented: formatNumber(inventory.data.items.length), total: formatNumber(inventory.data.total) })}{' '}{tr('Visible source groups: {ips} IP labels and {hosts} reported host labels.', { ips: formatNumber(graph.nodes.filter(node => node.kind === 'ip').length), hosts: formatNumber(graph.nodes.filter(node => node.kind === 'host').length) })}</p>
     <details className="cart-disclosure"><summary><Info size={14}/>{tr('Coverage and interpretation')}</summary><div><p>{textLabel(NETWORK_NOTICE)}</p><p>{tr('Host labels are grouped within each collector. They are not guaranteed to represent unique physical devices, and they are never joined to source IPs.')}</p><p>{tr('Installation is presence evidence, not usage. Inventory covers retained endpoint reports, independently of the network observation window.')}</p><p>{tr('A source file or log line is not retained by this API. Models, people, prompts and risk are unknown here.')}</p><p>{tr('Graph shows {observations} of {totalObservations} network observations and {installations} of {totalInstallations} retained installations.', { observations: formatNumber(graph.representedObservations), totalObservations: network.isError ? '—' : formatNumber(network.data?.total_observations || 0), installations: formatNumber(graph.representedInstallations), totalInstallations: inventory.isError ? '—' : formatNumber(inventory.data?.total || 0) })}</p>{inventory.data?.identity && <p>{tr('Identity retention: {days} days', { days: formatNumber(inventory.data.identity.days) })}</p>}{catalog.data?.capped && <p>{tr('Catalog labels cover at most 500 entries. Unloaded service IDs are shown verbatim.')}</p>}<ul>{network.data?.limitations.map((limitation, index) => <li key={index}>{textLabel(limitation)}</li>)}</ul></div></details>
-    <details className="cart-accessible"><summary>{tr('Select a node with the keyboard')}</summary><ul>{graph.nodes.map(node => <li key={node.id}><button aria-pressed={selection?.kind === 'node' && selection.id === node.id} onClick={() => choose({ kind: 'node', id: node.id })}><i data-kind={node.kind}/>{labels.get(node.id)}<small>{tr(node.kind === 'ip' ? 'Source IP' : node.kind === 'host' ? 'Reported host label' : node.kind === 'service' ? 'Catalog service' : 'Unidentified host / extension')}</small></button></li>)}</ul></details>
+    <details className="cart-accessible"><summary>{tr('Select a node with the keyboard')}</summary><ul>{graph.nodes.map(node => <li key={node.id}><button aria-pressed={selection?.kind === 'node' && selection.id === node.id} onClick={event => choose({ kind: 'node', id: node.id }, event.currentTarget)}><i data-kind={node.kind}/>{labels.get(node.id)}<small>{tr(node.kind === 'ip' ? 'Source IP' : node.kind === 'host' ? 'Reported host label' : node.kind === 'service' ? 'Catalog service' : 'Unidentified host / extension')}</small></button></li>)}</ul></details>
+  </div>
+}
+
+function RelationshipTable({ graph, labels, selection, choose }: {
+  graph: Graph
+  labels: Map<string, string>
+  selection: Selection
+  choose: (value: Selection, trigger: HTMLButtonElement) => void
+}) {
+  const { tr, formatNumber } = useI18n()
+  return <div className="cart-table-scroll">
+    <table className="cart-table">
+      <caption className="sr-only">{tr('Observed relationships')}</caption>
+      <thead><tr>
+        <th scope="col">{tr('Source')}</th>
+        <th scope="col">{tr('AI tool / service')}</th>
+        <th scope="col">{tr('Evidence type')}</th>
+        <th scope="col">{tr('Trace')}</th>
+      </tr></thead>
+      <tbody>{graph.edges.map(edge => {
+        const source = selection?.kind === 'node' && selection.id === edge.source
+        const target = selection?.kind === 'node' && selection.id === edge.target
+        const selected = selection?.kind === 'edge' && selection.id === edge.id
+        const hostname = edge.network && (edge.network.domain || tr('Hostname not observed'))
+        return <tr key={edge.id} data-selected={source || target || selected}>
+          <td>
+            <button aria-pressed={source} onClick={event => choose({ kind: 'node', id: edge.source }, event.currentTarget)}>{labels.get(edge.source)}</button>
+            <small>{tr(edge.kind === 'installation' ? 'Reported host label' : 'Source address')}</small>
+          </td>
+          <td>
+            <button aria-pressed={target} onClick={event => choose({ kind: 'node', id: edge.target }, event.currentTarget)}>{labels.get(edge.target)}</button>
+            {hostname && hostname !== labels.get(edge.target) && <small>{hostname}</small>}
+          </td>
+          <td>
+            {tr(edge.kind === 'network' ? 'Network observation' : 'Reported installation')}
+            {edge.network && <small>{edge.network.protocol} · {formatNumber(edge.network.observations)}</small>}
+          </td>
+          <td><button aria-current={selected} onClick={event => choose({ kind: 'edge', id: edge.id }, event.currentTarget)}>{tr('Inspect relationship')}</button></td>
+        </tr>
+      })}</tbody>
+    </table>
   </div>
 }
 
 type Guard = <T>(read: () => Promise<T>) => Promise<T>
-function Detail({ graph, selection, labels, hours, prefix, guard, choose, close, isolated = false }: { graph: Graph; selection: NonNullable<Selection>; labels: Map<string, string>; hours: number; prefix: unknown[]; guard: Guard; choose: (value: Selection) => void; close: () => void; isolated?: boolean }) {
+function Detail({ graph, selection, labels, hours, prefix, guard, choose, close, isolated = false, focusOnOpen = isolated }: { graph: Graph; selection: NonNullable<Selection>; labels: Map<string, string>; hours: number; prefix: unknown[]; guard: Guard; choose: (value: Selection) => void; close: () => void; isolated?: boolean; focusOnOpen?: boolean }) {
   const { tr, formatDate, formatNumber } = useI18n()
   const panel = useRef<HTMLElement>(null)
   const [page, setPage] = useState(1), [eventId, setEventId] = useState<string | null>(null)
@@ -161,8 +222,8 @@ function Detail({ graph, selection, labels, hours, prefix, guard, choose, close,
   const installSource = (value: string) => Object.hasOwn(INSTALL_LABELS, value) ? tr(INSTALL_LABELS[value]) : value
   const facts = (values: Array<[string, string | number]>) => <dl className="cart-facts">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   useEffect(() => { const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (eventId) setEventId(null); else close() } }; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape) }, [eventId, close])
-  useEffect(() => { if (isolated) panel.current?.focus() }, [isolated])
-  return <aside ref={panel} tabIndex={isolated ? -1 : undefined} className="cart-detail" aria-label={tr('Evidence detail')}>
+  useEffect(() => { if (focusOnOpen) panel.current?.focus() }, [focusOnOpen, selection])
+  return <aside ref={panel} tabIndex={focusOnOpen ? -1 : undefined} className="cart-detail" aria-label={tr('Evidence detail')}>
     <div className="cart-detail-top"><span className="eyebrow">{tr('Evidence detail')}</span><button aria-label={tr('Close evidence detail')} onClick={close}><X size={17}/></button></div>
     <nav className="cart-breadcrumb" aria-label={tr('Evidence navigation')}>{eventId ? <button onClick={() => setEventId(null)}><ChevronLeft size={13}/>{tr('Back to relationship')}</button> : edge ? <button onClick={() => choose({ kind: 'node', id: edge.source })}><ChevronLeft size={13}/>{tr('Back to source')}</button> : <span>{tr('Selected node')}</span>}</nav>
     <h2>{title}</h2>

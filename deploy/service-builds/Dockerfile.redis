@@ -1,21 +1,25 @@
-# Maintained recipe 5: replace only signed, SHA256-pinned OpenSSL and zlib APKs.
-FROM golang:1.26.10-alpine3.24@sha256:87c65a688975c0b1d4585d204874c45ca78354670e3a5f11368c5a492303d696 AS packages
+# Maintained recipe 6: install only the reviewed and signed native Alpine packages.
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS packages
 ARG TARGETARCH
 RUN case "$TARGETARCH" in \
-      amd64) arch=x86_64; crypto=3c6fb1c90a974ef0fc83687868712340ca3df3ef5206cfc79fd81ff16f22596a; ssl=00e674d00a80c9808580546dd388093c1c67f21628a9d70e27628bddc86a31e8; zlib=52ed3729bec11d63313f38ade503d40650bb57a36ec72a0050619391fb6bfd5e ;; \
-      arm64) arch=aarch64; crypto=2303cca13dc8bba5798744a68abd07530abb35ab339d9cc4640fc53276049af0; ssl=d494a0a211dd78a8055c24885fc06375eabb79c82ae797f7f694cefbf3653b79; zlib=47bdb66edfddca8b64438369affabd9debc05159aa1bff5c26027270cb28b3f7 ;; \
+      amd64) arch=x86_64; crypto=3c6fb1c90a974ef0fc83687868712340ca3df3ef5206cfc79fd81ff16f22596a; ssl=00e674d00a80c9808580546dd388093c1c67f21628a9d70e27628bddc86a31e8; zlib=a88ff332b239e7efa688a04832da72687fe3701a952b92c9422b3dc985a3c220; busybox=67e1e173513bb4d066b8961c3c3c445822567a744d5ed3b3a2c1eb384077cd5c; busybox_binsh=4954cf9708800af5ec91606b746e08e1553ea13b0e3a807e6147c06c5cdaa5bd; ssl_client=478b3e128a19f09bd77344101f0ee212dfb7e9a4a4fa0044df6c308cda2778b9 ;; \
+      arm64) arch=aarch64; crypto=2303cca13dc8bba5798744a68abd07530abb35ab339d9cc4640fc53276049af0; ssl=d494a0a211dd78a8055c24885fc06375eabb79c82ae797f7f694cefbf3653b79; zlib=05b5663e2559dcd4b0914b946e358f34830c6897ed73404cdfa958ea3b0d0b46; busybox=2e68f256500e52f2a99b82d19a9499fa8bd8c4ef5621eeec0a575618811b9130; busybox_binsh=172a21fac20f22e96424f187bf5bc8a57bf515180693df1f0225c19aeffd13d5; ssl_client=2667d7f96ede5377d11888c7c9d2c2aa10465beac6febccd44e4ce34c368e102 ;; \
       *) exit 2 ;; \
     esac \
     && mkdir /packages \
     && wget -O /packages/libcrypto3.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/$arch/libcrypto3-3.3.7-r2.apk \
     && wget -O /packages/libssl3.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/$arch/libssl3-3.3.7-r2.apk \
-    && wget -O /packages/zlib.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/$arch/zlib-1.3.2-r1.apk \
-    && printf '%s\n' "$crypto  /packages/libcrypto3.apk" "$ssl  /packages/libssl3.apk" "$zlib  /packages/zlib.apk" | sha256sum -c -
+    && wget -O /packages/zlib.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/$arch/zlib-1.4-r0.apk \
+    && wget -O /packages/busybox.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/$arch/busybox-1.37.0-r15.apk \
+    && wget -O /packages/busybox-binsh.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/$arch/busybox-binsh-1.37.0-r15.apk \
+    && wget -O /packages/ssl_client.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/$arch/ssl_client-1.37.0-r15.apk \
+    && printf '%s\n' "$crypto  /packages/libcrypto3.apk" "$ssl  /packages/libssl3.apk" "$zlib  /packages/zlib.apk" "$busybox  /packages/busybox.apk" "$busybox_binsh  /packages/busybox-binsh.apk" "$ssl_client  /packages/ssl_client.apk" | sha256sum -c -
 FROM redis:7.4.11-alpine3.21@sha256:d9436322172a5b482c187bf1f363d3c4fea086fcca6b9c8a94de8f0f39ed3193
 RUN --mount=type=bind,from=packages,source=/packages,target=/packages,ro \
-    apk add --no-network /packages/libcrypto3.apk /packages/libssl3.apk /packages/zlib.apk \
-    && apk info -e 'libcrypto3=3.3.7-r2' 'libssl3=3.3.7-r2' 'zlib=1.3.2-r1'
-LABEL io.shadai.maintenance.recipe="5" \
+    apk add --no-network /packages/libcrypto3.apk /packages/libssl3.apk /packages/zlib.apk /packages/busybox.apk /packages/busybox-binsh.apk /packages/ssl_client.apk \
+    && apk info -e 'libcrypto3=3.3.7-r2' 'libssl3=3.3.7-r2' 'zlib=1.4-r0' 'busybox=1.37.0-r15' 'busybox-binsh=1.37.0-r15' 'ssl_client=1.37.0-r15'
+LABEL io.shadai.maintenance.recipe="6" \
       io.shadai.maintenance.component="openssl" \
       io.shadai.maintenance.openssl="3.3.7-r2" \
-      io.shadai.maintenance.zlib="1.3.2-r1"
+      io.shadai.maintenance.busybox="1.37.0-r15" \
+      io.shadai.maintenance.zlib="1.4-r0"

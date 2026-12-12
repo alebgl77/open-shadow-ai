@@ -24,6 +24,20 @@ export const graphId = (...parts: Array<string | null>) => JSON.stringify(parts)
 /** Bounded depth fan: many domain tuples can share exactly one endpoint pair. */
 export const curveOffset = (ordinal: number): [number, number] => [8 + Math.sin(ordinal * 2.3999632297) * 18, 20 + Math.cos(ordinal * 2.3999632297) * 22]
 
+// A type-sorted prefix can spend the entire node budget on installations.
+function* displayOrder(edges: GraphEdge[], nodeCount: number) {
+  if (nodeCount <= NODE_CAP && edges.length <= EDGE_CAP) {
+    yield* edges
+    return
+  }
+  const installations = edges.filter(edge => edge.kind === 'installation')
+  const network = edges.filter(edge => edge.kind === 'network')
+  for (let i = 0; i < Math.max(installations.length, network.length); i++) {
+    if (i < installations.length) yield installations[i]
+    if (i < network.length) yield network[i]
+  }
+}
+
 /** Exact IDs create associations. Source addresses never identify inventory hosts. */
 export function buildGraph(network: NetworkRelations | undefined, inventory: ExtensionInventoryItem[], catalog: CatalogItem[], filters: GraphFilters): Graph {
   const names = new Map(catalog.map(item => [item.catalog_item_id, item]))
@@ -52,17 +66,19 @@ export function buildGraph(network: NetworkRelations | undefined, inventory: Ext
     else edges.set(id, { id, kind: 'installation', source, target, installations: [item] })
   }
   const search = filters.search.toLocaleLowerCase().trim()
-  const eligible = [...edges.values()].sort((a, b) => a.id.localeCompare(b.id)).filter(edge => {
+  const eligible = [...edges.values()].filter(edge => {
     const from = nodes.get(edge.source)!, to = nodes.get(edge.target)!
     return (filters.kind === 'all' || edge.kind === filters.kind) &&
       (!filters.category || to.category === filters.category) &&
       (!search || [from.label, from.value, from.collector || '', to.label, to.value, edge.network?.domain || ''].some(text => text.toLocaleLowerCase().includes(search)))
-  })
+  }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   const eligibleNodeIds = new Set(eligible.flatMap(edge => [edge.source, edge.target]))
   const visible = new Set<string>(), result: GraphEdge[] = []
-  for (const edge of eligible) {
-    const additions = [edge.source, edge.target].filter(id => !visible.has(id))
-    if (result.length >= EDGE_CAP || visible.size + new Set(additions).size > NODE_CAP) continue
+  for (const edge of displayOrder(eligible, eligibleNodeIds.size)) {
+    if (result.length >= EDGE_CAP) break
+    // Source and target IDs have disjoint namespaces.
+    const additions = Number(!visible.has(edge.source)) + Number(!visible.has(edge.target))
+    if (visible.size + additions > NODE_CAP) continue
     visible.add(edge.source); visible.add(edge.target); result.push(edge)
   }
   const resultNodes = [...visible].sort().map(id => nodes.get(id)!)

@@ -6,13 +6,14 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select, text
+from sqlalchemy import DateTime, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shadai.api.detections import filter_detections
+from shadai.api.detections import RISK_THRESHOLDS, filter_detections, order_detections, retained_identity_count
 from shadai.api.ingestion import SOURCE_TYPES
 from shadai.config import get_config
 from shadai.database import get_clickhouse, get_postgres_session
+from shadai.models.catalog import CatalogItemORM
 from shadai.models.detection import DetectionORM
 from shadai.models.user import UserORM
 from shadai.security.auth import get_current_user
@@ -25,14 +26,17 @@ async def get_summary(
     _user: UserORM = Depends(get_current_user),
     session: AsyncSession = Depends(get_postgres_session, scope="function"),
 ):
-    """Executive dashboard counters."""
-    count = filter_detections(select(func.count()).select_from(DetectionORM), include_false_positives=False)
-    return {
-        "total": await session.scalar(count) or 0,
-        "unsanctioned": await session.scalar(count.where(DetectionORM.classification == "unsanctioned")) or 0,
-        "high_risk": await session.scalar(count.where(DetectionORM.risk_score >= 71)) or 0,
-        "unreviewed": await session.scalar(count.where(DetectionORM.analyst_status == "new")) or 0,
-    }
+    """Compute all counters from the same statement snapshot during concurrent reviews."""
+    scoped = filter_detections(
+        select(
+            func.count().label("total"),
+            func.count().filter(DetectionORM.classification == "unsanctioned").label("unsanctioned"),
+            func.count().filter(DetectionORM.risk_score >= RISK_THRESHOLDS["high"]).label("high_risk"),
+            func.count().filter(DetectionORM.analyst_status == "new").label("unreviewed"),
+        ),
+        include_false_positives=False,
+    )
+    return dict((await session.execute(scoped)).mappings().one())
 
 
 @router.get("/trend")
@@ -41,18 +45,21 @@ async def get_trend(
     _user: UserORM = Depends(get_current_user),
     session: AsyncSession = Depends(get_postgres_session, scope="function"),
 ):
-    """Discovery trend over last N days."""
-    cutoff = datetime.now(UTC) - timedelta(days=days)
-    result = await session.execute(
-        select(
-            func.date_trunc("day", DetectionORM.created_at).label("date"),
-            func.count().label("count"),
-        )
-        .where(DetectionORM.created_at >= cutoff)
-        .group_by(text("1"))
-        .order_by(text("1"))
+    """First observations of active discoveries in a rolling window, grouped by UTC day."""
+    end = datetime.now(UTC)
+    start = end - timedelta(days=days)
+    day = func.date_trunc("day", DetectionORM.first_seen_at, "UTC", type_=DateTime(timezone=True))
+    scoped = filter_detections(
+        select(day, func.count()).where(DetectionORM.first_seen_at.between(start, end)).group_by(day),
+        include_false_positives=False,
     )
-    return [{"date": row.date.isoformat(), "count": row.count} for row in result.all()]
+    counts = dict((await session.execute(scoped)).all())
+    if not counts:
+        return []
+    # Include the partial days at both ends. Missing dates would compress the chart's time axis.
+    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    dates = (midnight + timedelta(days=offset) for offset in range(days + 1))
+    return [{"date": date.isoformat(), "count": counts.get(date, 0)} for date in dates]
 
 
 @router.get("/top-tools")
@@ -68,19 +75,19 @@ async def get_top_tools(
             DetectionORM.entity_type,
             DetectionORM.classification,
             DetectionORM.total_events_count,
-            DetectionORM.impacted_users_count,
+            retained_identity_count("user").label("users_count"),
             DetectionORM.risk_score,
         ),
         include_false_positives=False,
     )
-    result = await session.execute(scoped.order_by(DetectionORM.total_events_count.desc()).limit(limit))
+    result = await session.execute(order_detections(scoped, "total_events_count", "desc").limit(limit))
     return [
         {
             "name": row.entity_name,
             "entity_type": row.entity_type,
             "classification": row.classification,
             "events_count": row.total_events_count,
-            "users_count": row.impacted_users_count,
+            "users_count": row.users_count,
             "risk_score": row.risk_score,
         }
         for row in result.all()
@@ -151,21 +158,25 @@ async def get_evidence(
         sumOrNull(input_tokens), sumOrNull(output_tokens), sumOrNull(cost_usd)
         FROM ({base})""")
     )[0]
-    by_source = await query(
-        f"SELECT source_type, evidence_type, count() FROM ({base}) GROUP BY source_type, evidence_type"
-    )
-    model_rows = await query(f"""SELECT provider, model, model_provenance, count() FROM ({base})
-                              WHERE model != '' AND model_provenance != 'unknown'
-                              GROUP BY provider, model, model_provenance ORDER BY count() DESC LIMIT 100""")
-    category_rows = await query(f"SELECT catalog_match_id, count() FROM ({base}) GROUP BY catalog_match_id")
-    from shadai.models.catalog import CatalogItemORM
-
-    result = await session.execute(select(CatalogItemORM.catalog_item_id, CatalogItemORM.category))
-    categories = dict(result.all())
+    by_source = []
+    model_rows = []
     grouped = {}
-    for item_id, count in category_rows:
-        category = categories.get(item_id, "unmatched")
-        grouped[category] = grouped.get(category, 0) + count
+    # Avoid rescanning an empty window and mixing new arrivals into a zero total.
+    if totals[0]:
+        by_source = await query(
+            f"SELECT source_type, evidence_type, count() FROM ({base}) GROUP BY source_type, evidence_type"
+        )
+        if totals[3]:
+            model_rows = await query(f"""SELECT provider, model, model_provenance, count() FROM ({base})
+                                      WHERE model != '' AND model_provenance != 'unknown'
+                                      GROUP BY provider, model, model_provenance
+                                      ORDER BY count() DESC, provider, model, model_provenance LIMIT 100""")
+        category_rows = await query(f"SELECT catalog_match_id, count() FROM ({base}) GROUP BY catalog_match_id")
+        result = await session.execute(select(CatalogItemORM.catalog_item_id, CatalogItemORM.category))
+        categories = dict(result.all())
+        for item_id, count in category_rows:
+            category = categories.get(item_id, "unmatched")
+            grouped[category] = grouped.get(category, 0) + count
     return {
         "window_days": days,
         "window_start": start.isoformat(),

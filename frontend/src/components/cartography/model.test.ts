@@ -62,6 +62,24 @@ describe('cartography evidence graph', () => {
     expect(dense.edges).toHaveLength(EDGE_CAP)
     expect(dense.omittedEdges).toBe(180)
   })
+  it('keeps both evidence types visible when installations alone would fill the node cap', () => {
+    const rows = Array.from({ length: 500 }, (_, i) => relation({ source_ip: `source-${i}` }))
+    const installs = Array.from({ length: 300 }, (_, i) => install({ inventory_key: `key-${i}`, host_label: `host-${i}` }))
+    const graph = buildGraph(envelope(rows), installs, catalog, filters)
+    // All sources share one catalog node, leaving 159 slots for distinct sources.
+    expect(graph.nodes).toHaveLength(NODE_CAP)
+    expect(graph.representedInstallations).toBe(80)
+    expect(graph.representedObservations).toBe(79 * 4)
+    expect(graph.omittedEdges).toBe(800 - 159)
+    expect(buildGraph(envelope([...rows].reverse()), [...installs].reverse(), catalog, filters)).toEqual(graph)
+
+    const sparse = buildGraph(envelope([relation()]), installs, catalog, filters)
+    expect(sparse.representedObservations).toBe(4)
+    expect(sparse.representedInstallations).toBe(158)
+    const filtered = buildGraph(envelope(rows), installs, catalog, { ...filters, kind: 'network' })
+    expect(filtered.representedObservations).toBe(159 * 4)
+    expect(filtered.representedInstallations).toBe(0)
+  })
   it('searches complete relationships and separates installation from network filters', () => {
     const graph = buildGraph(envelope([relation()]), [install()], catalog, { ...filters, kind: 'installation', search: 'Service', category: 'code_assistant' })
     expect(graph.edges).toHaveLength(1)

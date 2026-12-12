@@ -3,9 +3,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy import select
 from test_evidence_privacy import evidence_sessions as evidence_sessions
 from test_extension_inventory_api import inventory_console as inventory_console
@@ -18,6 +20,7 @@ from shadai.models.audit import AuditLogORM
 from shadai.models.catalog import CatalogItemRead
 from shadai.models.detection import DetectionORM
 from shadai.models.event import CanonicalEvent
+from shadai.models.evidence_identity import EvidenceIdentityORM
 
 
 @pytest.fixture
@@ -286,6 +289,119 @@ async def test_export_applies_every_discovery_filter():
         await export_detections(
             format="csv", risk_level="severe", request=request, current_user=user, session=AsyncMock()
         )
+
+
+@pytest.mark.parametrize(("events", "known", "reads"), [(0, 0, 1), (2, 0, 3), (2, 1, 4)])
+async def test_evidence_skips_empty_window_and_unreported_model_scans(monkeypatch, events, known, reads):
+    from shadai.api.dashboard import get_evidence
+
+    statements = []
+
+    def execute(sql, params):
+        statements.append(sql)
+        if "sumOrNull" in sql:
+            return [(events, 0, 0, known, 0, 0, None, None, None)]
+        if "GROUP BY source_type" in sql:
+            return [("dns", "observation", events)]
+        if "GROUP BY catalog_match_id" in sql:
+            return [("missing", events)]
+        assert "GROUP BY provider" in sql and known
+        return [("vendor", "example", "instrumented", known)]
+
+    monkeypatch.setattr("shadai.api.dashboard.get_clickhouse", lambda: SimpleNamespace(execute=execute))
+    monkeypatch.setattr("shadai.api.dashboard.get_config", lambda: SimpleNamespace(tenant_id="test"))
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(all=lambda: [])
+    result = await get_evidence(30, None, session)
+    assert len(statements) == reads
+    assert session.execute.await_count == int(events > 0)
+    assert sum(row["events"] for row in result["by_source"]) == events
+    assert sum(row["events"] for row in result["by_category"]) == events
+    assert sum(row["events"] for row in result["models"]) == known
+    assert result["measurement"]["cost_usd"] is None
+
+
+async def test_empty_dashboard_counters_share_one_statement(evidence_sessions):
+    from shadai.api.dashboard import get_summary
+
+    statements = []
+    async with evidence_sessions() as session:
+        connection = await session.connection()
+
+        @sqlalchemy_event.listens_for(connection.sync_connection, "before_cursor_execute")
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement)
+
+        assert await get_summary(None, session) == {"total": 0, "unsanctioned": 0, "high_risk": 0, "unreviewed": 0}
+    assert len(statements) == 1
+
+
+async def test_trend_uses_first_observation_and_keeps_quiet_utc_days(evidence_sessions, monkeypatch):
+    from shadai.api.dashboard import get_trend
+
+    end = datetime(2026, 1, 3, 12, tzinfo=UTC)
+    start = end - timedelta(days=7)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return end
+
+    def truncate_day(unit, timestamp, zone):
+        # The SQLite fixture stores timestamps as naive UTC and lacks PostgreSQL date_trunc.
+        assert (unit, zone) == ("day", "UTC")
+        return f"{timestamp[:10]}T00:00:00+00:00"
+
+    monkeypatch.setattr("shadai.api.dashboard.datetime", Clock)
+    async with evidence_sessions.begin() as session:
+        connection = await session.connection()
+        raw = await connection.get_raw_connection()
+        await raw.driver_connection.create_function("date_trunc", 3, truncate_day)
+        assert await get_trend(7, None, session) == []
+        for status, observed in (
+            ("suspected", start - timedelta(microseconds=1)),
+            ("suspected", start),
+            ("suspected", start + timedelta(hours=4)),
+            ("false_positive", start + timedelta(days=2)),
+            ("archived", start + timedelta(days=4)),
+            ("suspected", end),
+            ("suspected", end + timedelta(microseconds=1)),
+        ):
+            session.add(DetectionORM(
+                entity_type="saas_app", entity_name="test", shadow_ai_status=status,
+                first_seen_at=observed, last_seen_at=observed, created_at=end,
+            ))
+        await session.flush()
+        trend = await get_trend(7, None, session)
+    assert [row["count"] for row in trend] == [2, 0, 0, 0, 0, 0, 0, 1]
+    assert trend[0]["date"] == "2025-12-27T00:00:00+00:00"
+    assert trend[-1]["date"] == "2026-01-03T00:00:00+00:00"
+
+
+async def test_top_tools_rank_ties_and_count_only_retained_users(inventory_console):
+    from shadai.utils.privacy import identity_cutoff
+
+    now = datetime.now(UTC)
+    async with inventory_console.sessions.begin() as session:
+        for index, status in ((2, "suspected"), (1, "suspected"), (3, "archived"), (4, "false_positive")):
+            session.add(DetectionORM(
+                detection_id=UUID(int=index), entity_type="saas_app", entity_name=str(index),
+                shadow_ai_status=status, first_seen_at=now, last_seen_at=now,
+                total_events_count=100, impacted_users_count=99,
+            ))
+        await session.flush()
+        for kind, digest, stamp in (
+            ("user", "current", now),
+            ("user", "expired", identity_cutoff(now) - timedelta(seconds=1)),
+            ("device", "device", now),
+        ):
+            session.add(EvidenceIdentityORM(
+                detection_id=UUID(int=1), kind=kind, identity_digest=digest, last_seen_at=stamp,
+            ))
+
+    response = await inventory_console.client.get("/api/v1/dashboard/top-tools")
+    assert response.status_code == 200
+    assert [(row["name"], row["users_count"]) for row in response.json()] == [("1", 1), ("2", 0)]
 
 
 async def test_dashboard_scope_matches_discovery_and_exports_but_preserves_false_positive_history(inventory_console):

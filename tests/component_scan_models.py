@@ -18,11 +18,37 @@ def load(name):
     return module
 
 
+def use_postgres_16_15(monkeypatch, components, source):
+    """Replay archived observations using only their exact historical pins."""
+    gosu, _ = components.COMPONENTS["postgres"]
+    monkeypatch.setitem(components.COMPONENTS, "postgres", (
+        gosu, ("postgresql", "16.15", "/usr/local/bin/postgres", None,
+               ("cpe:2.3:a:postgresql:postgresql:16.15:*:*:*:*:*:*:*",)),
+    ))
+    historical_env = [
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "GOSU_VERSION=1.19",
+        "LANG=en_US.utf8", "PG_MAJOR=16", "PG_VERSION=16.15",
+        "PG_SHA256=c1575341fa7bd40f5274ea465b34390f4dc64cdd0770af327005caaeb9f6b7ed",
+        "DOCKER_PG_LLVM_DEPS=llvm21-dev \t\tclang21", "PGDATA=/var/lib/postgresql/data",
+    ]
+    copies, licenses, _ = source.RECIPES["gosu"]
+    monkeypatch.setitem(source.RECIPES, "gosu", (copies, licenses, (historical_env, "/", None)))
+
+
 def capture(service):
     if service == "prometheus":
         return synthetic_prometheus_capture()
     suffix = "current-amd64" if service in {"postgres", "node-exporter", "clickhouse"} else "amd64"
-    return json.loads((ROOT / f"tests/fixtures/component-scanner/{service}-{suffix}.json").read_bytes())
+    fixture = json.loads((ROOT / f"tests/fixtures/component-scanner/{service}-{suffix}.json").read_bytes())
+    if service == "postgres":
+        # Model the current generic package in the synthetic scanner harness only.
+        # The unmodified native 16.15 captures are tested separately.
+        package, = [item for item in fixture["sbom"]["packages"] if item["name"] == "postgresql"]
+        assert package["versionInfo"] == "16.15"
+        package["versionInfo"] = "16.16"
+        for ref in package["externalRefs"]:
+            ref["referenceLocator"] = ref["referenceLocator"].replace("16.15", "16.16")
+    return fixture
 
 
 def resolved_dependencies(root, platform="linux/amd64"):

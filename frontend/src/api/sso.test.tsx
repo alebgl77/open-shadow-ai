@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
+import DemoEntry from '@/pages/DemoEntry'
 import Login from '@/pages/Login'
 import SsoCallback from '@/pages/SsoCallback'
 import client from './client'
@@ -26,7 +27,12 @@ function LocationProbe() {
   return <output data-testid="route">{location.pathname}{location.search}{location.hash}</output>
 }
 function renderAuth(path: string, locale?: Locale) {
-  const content = <QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[path]}><Routes><Route path="/login" element={<Login/>}/><Route path="/auth/callback" element={<SsoCallback/>}/><Route path="/dashboard" element={<p>Workspace ready</p>}/></Routes><LocationProbe/></MemoryRouter></QueryClientProvider>
+  const content = <QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/login" element={<Login/>}/>
+    <Route path="/demo" element={<DemoEntry/>}/>
+    <Route path="/auth/callback" element={<SsoCallback/>}/>
+    <Route path="/dashboard" element={<p>Workspace ready</p>}/>
+  </Routes><LocationProbe/></MemoryRouter></QueryClientProvider>
   return render(<StrictMode>{locale ? <LocaleProvider>{content}</LocaleProvider> : content}</StrictMode>)
 }
 beforeEach(() => { localStorage.clear(); useAuthStore.getState().logout(); queryClient.clear() })

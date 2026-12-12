@@ -68,6 +68,19 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - name: Verify the production demo in Chromium on desktop and mobile
+        working-directory: frontend
+        run: |
+          ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+          node tooling/demo-smoke.mjs "$RUNNER_TEMP/osa-demo"
+      - name: Retain synthetic demo screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: demo-layouts
+          path: ${{ runner.temp }}/osa-demo
+          if-no-files-found: warn
+          retention-days: 7
       - name: Audit frontend runtime and retain tooling residuals
         run: python scripts/audit-dependencies.py --npm --source-commit '${{ github.sha }}' --repository '${{ github.repository }}' --output artifacts/dependency-audit
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
