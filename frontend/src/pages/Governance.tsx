@@ -7,6 +7,7 @@ import { listGovernance } from '@/api/governance'
 import type { Governance as Policy } from '@/types'
 import ClassificationBadge from '@/components/badges/ClassificationBadge'
 import ApprovalBadge from '@/components/badges/ApprovalBadge'
+import ResponsiveTable, { ResponsiveRow } from '@/components/ui/ResponsiveTable'
 import EmptyState from '@/components/ui/EmptyState'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { TableSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -22,7 +23,7 @@ function PolicyRow({ policy }: { policy: Policy }) {
   const historical = catalog && latest === false
 
   return (
-    <tr role="row" className="data-row max-md:grid max-md:gap-3 max-md:p-4 [&>*]:whitespace-normal [&>*]:[overflow-wrap:anywhere] md:[&>*]:px-4 md:[&>*]:py-3">
+    <ResponsiveRow>
       <th role="rowheader" scope="row" className="text-left font-normal md:max-w-64">
         <span className="block text-xs text-slate-400">{catalog ? tr('Catalog item') : enumLabel(policy.target_type)}</span>
         {catalog && policy.target_id.trim() ? (
@@ -58,7 +59,7 @@ function PolicyRow({ policy }: { policy: Policy }) {
           {tr('Created')} · <time dateTime={policy.created_at}>{formatDate(policy.created_at, dateOptions)}</time>
         </p>}
       </td>
-    </tr>
+    </ResponsiveRow>
   )
 }
 
@@ -143,18 +144,9 @@ export default function Governance() {
             </div>}
           </div>
           {rows.length > 0 && (
-            <div className="rounded-xl border border-surface-600/30 bg-surface-800">
-              <table role="table" aria-labelledby="governance-title" className="w-full text-left text-xs text-slate-300 max-md:block">
-                <thead role="rowgroup" className="max-md:sr-only">
-                  <tr role="row" className="border-b border-surface-600/30 uppercase tracking-wide text-slate-400">
-                    {columns.map(column => <th role="columnheader" scope="col" key={column} className="px-4 py-3 font-medium">{tr(column)}</th>)}
-                  </tr>
-                </thead>
-                <tbody role="rowgroup" className="max-md:block">
-                  {rows.map(policy => <PolicyRow key={policy.governance_id} policy={policy} />)}
-                </tbody>
-              </table>
-            </div>
+            <ResponsiveTable labelledBy="governance-title" columns={columns}>
+              {rows.map(policy => <PolicyRow key={policy.governance_id} policy={policy} />)}
+            </ResponsiveTable>
           )}
         </>
       )}

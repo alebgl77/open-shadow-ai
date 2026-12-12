@@ -6,9 +6,17 @@ import client from './client'
 import { listDetections, type Detection, type DetectionListResponse } from './detections'
 import { csvCell } from '@/lib/export'
 import type { Governance } from '@/types'
+import { listCatalogPage } from './catalog'
 
 describe('explicit synthetic workspace', ()=>{
   beforeEach(()=>{ resetDemo(); useAuthStore.getState().logout() })
+  it('paginates the synthetic catalog after filtering and reports the full matching count', async () => {
+    useAuthStore.getState().enterDemo()
+    const page = await listCatalogPage({ category: 'saas_app', page: 2, page_size: 2 })
+    expect(page.total).toBe(4)
+    expect(page.items.map(row => row.canonical_name)).toEqual(['Microsoft Copilot', 'Perplexity'])
+    expect(await listCatalogPage({ search: 'absent' })).toEqual({ items: [], total: 0 })
+  })
   it('keeps expired catalog approvals ahead of older approvals and resets new policies', () => {
     const list = () => demoRequest('get', '/governance?target_type=catalog_item') as Governance[]
     const original = list()

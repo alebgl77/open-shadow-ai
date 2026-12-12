@@ -27,6 +27,8 @@ The list shows up to 25 rows at a time from the full response. The review count 
 
 `GET /api/v1/governance` orders policies by descending `updated_at`, then `created_at`, then `governance_id`. Correlation uses the same order. Only the first policy per catalog target has `is_latest_for_target: true`, even when expired. Older policies return false. Other target types and single-write responses return null. An unchanged PUT is audited and leaves precedence and detection scores intact. Any actual edit to a catalog policy, including an owner change, makes it the latest decision.
 
+In **AI catalog**, submit a name to search active entries. The API returns 25 records per console page, ordered by canonical name and then catalog ID so namesakes stay distinct. The catalog describes detection criteria. Only a discovery supplies evidence of an observation.
+
 ## Access and limitations
 
 The browser restores a valid live session after reload using its HttpOnly cookie. The profile and CSRF token stay in memory, and session changes clear cached queries. The backend is the authority for role enforcement; frontend viewers cannot use review mutation controls. Console account and governance-policy administration use the backend API. Source ingestion is configured at deployment time; the console reports received evidence.

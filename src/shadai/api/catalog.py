@@ -42,7 +42,9 @@ async def list_catalog(
     response.headers["X-Total-Count"] = str(
         await session.scalar(select(func.count()).select_from(query.subquery())) or 0
     )
-    query = query.order_by(CatalogItemORM.canonical_name).offset((page - 1) * page_size).limit(page_size)
+    # Display names are not unique. Break ties before slicing the result into pages.
+    query = query.order_by(CatalogItemORM.canonical_name, CatalogItemORM.catalog_item_id)
+    query = query.offset((page - 1) * page_size).limit(page_size)
     result = await session.execute(query)
     return [CatalogItemRead.model_validate(item) for item in result.scalars().all()]
 

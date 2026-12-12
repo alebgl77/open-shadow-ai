@@ -205,7 +205,7 @@ function matchingDetections(params: URLSearchParams, defaultSort: keyof Detectio
   return [...items].sort((a, b) => (typeof a[sort] === 'number' ? Number(a[sort]) - Number(b[sort]) : String(a[sort]).localeCompare(String(b[sort]))) * direction)
 }
 
-export function demoRequest(method: string, input: string, body: Record<string, unknown> = {}): unknown {
+export function demoRequest(method: string, input: string, body: Record<string, unknown> = {}, headers?: AxiosHeaders): unknown {
   const url = new URL(input, 'https://demo.invalid')
   const path = url.pathname
   const params = url.searchParams
@@ -336,7 +336,16 @@ export function demoRequest(method: string, input: string, body: Record<string, 
     }
     return withVersionEvidence({ ...found })
   }
-  if (path === '/catalog') return catalog.filter(item => !params.get('search') || item.canonical_name.toLowerCase().includes(params.get('search')!.toLowerCase()))
+  if (path === '/catalog') {
+    const search = params.get('search')?.toLowerCase()
+    const category = params.get('category')
+    const rows = catalog.filter(item => (!search || item.canonical_name.toLowerCase().includes(search))
+      && (!category || item.category === category) && item.status === (params.get('status') ?? 'active'))
+    rows.sort((a, b) => a.canonical_name.localeCompare(b.canonical_name, 'en') || a.catalog_item_id.localeCompare(b.catalog_item_id))
+    headers?.set('x-total-count', String(rows.length))
+    if (!params.has('page_size')) params.set('page_size', '50')
+    return pageOf(rows, params).items
+  }
   if (path.startsWith('/catalog/')) {
     const item = catalog.find(item => item.catalog_item_id === decodeURIComponent(path.slice('/catalog/'.length)))
     if (!item) throw new Error('Demo catalog item not found')
@@ -361,8 +370,9 @@ export function demoRequest(method: string, input: string, body: Record<string, 
 export const demoAdapter: AxiosAdapter = async config => {
   try {
     const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
-    const data = demoRequest(config.method || 'get', config.url || '/', body)
-    return { data, status: 200, statusText: 'OK', headers: new AxiosHeaders(), config }
+    const headers = new AxiosHeaders()
+    const data = demoRequest(config.method || 'get', config.url || '/', body, headers)
+    return { data, status: 200, statusText: 'OK', headers, config }
   } catch (error) {
     const notFound = error instanceof Error && error.message === 'Network event not found'
     throw new AxiosError(error instanceof Error ? error.message : 'Demo request failed', 'ERR_DEMO', config, undefined, notFound ? { data: { detail: 'Network event not found' }, status: 404, statusText: 'Not Found', headers: new AxiosHeaders(), config } : undefined)

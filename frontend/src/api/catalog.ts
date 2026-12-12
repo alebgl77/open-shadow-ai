@@ -1,12 +1,25 @@
 import client from './client'
 import type { CatalogItem } from '@/types'
 
-export const listCatalog = (params?: { search?: string; category?: string; page_size?: number }) => {
+type CatalogFilters = { search?: string; category?: string; page?: number; page_size?: number }
+
+function catalogPath(params: CatalogFilters = {}) {
   const query = new URLSearchParams()
-  if (params?.search) query.set('search', params.search)
-  if (params?.category) query.set('category', params.category)
-  query.set('page_size', String(params?.page_size ?? 100))
-  return client.get<CatalogItem[]>(`/catalog?${query}`).then(r => r.data)
+  if (params.search) query.set('search', params.search)
+  if (params.category) query.set('category', params.category)
+  if (params.page != null) query.set('page', String(params.page))
+  query.set('page_size', String(params.page_size ?? 100))
+  return `/catalog?${query}`
+}
+
+export const listCatalog = (params?: CatalogFilters) =>
+  client.get<CatalogItem[]>(catalogPath(params)).then(r => r.data)
+
+export async function listCatalogPage(params: CatalogFilters, signal?: AbortSignal) {
+  const { data: items, headers } = await client.get<CatalogItem[]>(catalogPath(params), { signal })
+  const raw = headers?.['x-total-count']
+  const count = raw == null || String(raw).trim() === '' ? NaN : Number(raw)
+  return { items, total: Number.isSafeInteger(count) && count >= 0 ? count : null }
 }
 
 export const getCatalogItem = (id: string) =>
