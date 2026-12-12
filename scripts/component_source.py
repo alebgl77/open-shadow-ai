@@ -14,10 +14,10 @@ GO_PATH = "PATH=/go/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sb
 GO_ENV = ["GOPATH=/go", "CGO_ENABLED=0", "GOTOOLCHAIN=local", "GOENV=off", "GOWORK=off",
           "GOPROXY=https://proxy.golang.org", "GOSUMDB=sum.golang.org", "GOFLAGS=-mod=readonly", "GOTELEMETRY=off"]
 COMPILER = re.compile(r"golang:(\d+\.\d+\.\d+)-alpine3\.24@sha256:[a-f0-9]{64}")
-PG_ENV = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "GOSU_VERSION=1.19",
-          "LANG=en_US.utf8", "PG_MAJOR=16", "PG_VERSION=16.15",
-          "PG_SHA256=c1575341fa7bd40f5274ea465b34390f4dc64cdd0770af327005caaeb9f6b7ed",
-          "DOCKER_PG_LLVM_DEPS=llvm21-dev \t\tclang21", "PGDATA=/var/lib/postgresql/data"]
+PG_ENV = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "GOSU_VERSION=1.20",
+          "LANG=en_US.utf8", "PG_MAJOR=16", "PG_VERSION=16.16",
+          "PG_SHA256=9d5cd8633043b75740d5d59749c6b7365e6aeb53c47098b1a5e80bb18f87881a",
+          "DOCKER_PG_LLVM_DEPS=llvm22-dev \t\tclang22", "PGDATA=/var/lib/postgresql/data"]
 GZIP_TYPES = {"application/vnd.docker.image.rootfs.diff.tar.gzip", "application/vnd.oci.image.layer.v1.tar+gzip"}
 LAYER_TYPES = GZIP_TYPES | {"application/vnd.oci.image.layer.v1.tar", "application/vnd.oci.image.layer.v1.tar+zstd"}
 BUSYBOX_ENV = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]

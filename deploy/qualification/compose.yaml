@@ -41,7 +41,7 @@ services:
     command: [--path.procfs=/host/proc, --path.sysfs=/host/sys, --path.rootfs=/host/root, --collector.disable-defaults, --collector.meminfo, --collector.filesystem, '--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker|var/lib/containers)($|/)']
     volumes: [/proc:/host/proc:ro, /sys:/host/sys:ro, '/:/host/root:ro,rslave']
   postgres:
-    image: shadai/postgres:16.15-maintained.6
+    image: shadai/postgres:16.16-maintained.6
     pull_policy: build
     build: {context: '${SHADAI_QUAL_REPO:?}', dockerfile: deploy/service-builds/Dockerfile.postgres}
     labels: *labels

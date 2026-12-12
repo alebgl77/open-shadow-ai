@@ -223,8 +223,8 @@ COMPONENTS = {
     "postgres": (
         ("github.com/tianon/gosu", None, "/usr/local/bin/gosu", "gosu",
          ("cpe:2.3:a:tianon:gosu:*:*:*:*:*:*:*:*",)),
-        ("postgresql", "16.15", "/usr/local/bin/postgres", None,
-         ("cpe:2.3:a:postgresql:postgresql:16.15:*:*:*:*:*:*:*",)),
+        ("postgresql", "16.16", "/usr/local/bin/postgres", None,
+         ("cpe:2.3:a:postgresql:postgresql:16.16:*:*:*:*:*:*:*",)),
     ),
     "node-exporter": (
         ("busybox", "1.38.0", "/bin/busybox", None,

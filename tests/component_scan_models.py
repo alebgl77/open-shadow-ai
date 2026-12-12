@@ -22,7 +22,16 @@ def capture(service):
     if service == "prometheus":
         return synthetic_prometheus_capture()
     suffix = "current-amd64" if service in {"postgres", "node-exporter", "clickhouse"} else "amd64"
-    return json.loads((ROOT / f"tests/fixtures/component-scanner/{service}-{suffix}.json").read_bytes())
+    fixture = json.loads((ROOT / f"tests/fixtures/component-scanner/{service}-{suffix}.json").read_bytes())
+    if service == "postgres":
+        # Model the current generic package in the synthetic scanner harness only.
+        # The unmodified native 16.15 captures are tested separately.
+        package, = [item for item in fixture["sbom"]["packages"] if item["name"] == "postgresql"]
+        assert package["versionInfo"] == "16.15"
+        package["versionInfo"] = "16.16"
+        for ref in package["externalRefs"]:
+            ref["referenceLocator"] = ref["referenceLocator"].replace("16.15", "16.16")
+    return fixture
 
 
 def resolved_dependencies(root, platform="linux/amd64"):

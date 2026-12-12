@@ -45,7 +45,7 @@ services:
       redis: {condition: service_healthy}
 
   postgres:
-    image: shadai/postgres:16.15-maintained.6
+    image: shadai/postgres:16.16-maintained.6
     pull_policy: build
     build: {context: ., dockerfile: deploy/service-builds/Dockerfile.postgres}
     restart: unless-stopped

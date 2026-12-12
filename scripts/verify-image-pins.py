@@ -22,9 +22,9 @@ APP_IMAGES = ("api", "worker", "collector", "test", "frontend")
 BUILD_IMAGES = ("python", "node", "nginx", "trivy", "buildkit", "sbom-generator", "golang",
                 "postgres-base", "clickhouse-base", "redis-base", "node-exporter-base", "prometheus-base")
 ROLES = {**dict.fromkeys(BUILD_IMAGES, "build-only"), **dict.fromkeys(SERVICES, "derived-runtime")}
-VERSIONS = {"postgres": "16.15", "clickhouse": "25.8.33.6", "redis": "7.4.11", "node-exporter": "1.12.1",
+VERSIONS = {"postgres": "16.16", "clickhouse": "25.8.33.6", "redis": "7.4.11", "node-exporter": "1.12.1",
             "prometheus": "3.15.0"}
-SERVICE_BASES = {"postgres-base": "postgres:16.15-alpine3.24",
+SERVICE_BASES = {"postgres-base": "postgres:16.16-alpine3.24",
                  "clickhouse-base": "clickhouse/clickhouse-server:25.8.33.6-alpine",
                  "redis-base": "redis:7.4.11-alpine3.21",
                  "node-exporter-base": "quay.io/prometheus/node-exporter:v1.12.1",
@@ -54,11 +54,27 @@ GO_DELTAS = {
                    ("golang.org/x/net v0.58.0", "golang.org/x/net v0.64.0"),
                    ("golang.org/x/term v0.45.0", "golang.org/x/term v0.48.0")),
 }
-APK_VERSIONS = {"postgres": ("v3.24", {"zlib": "1.4-r0", "libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0"}),
+BUSYBOX = {release: dict.fromkeys(("busybox", "busybox-binsh", "ssl_client"), version)
+           for release, version in (("v3.24", "1.37.0-r32"), ("v3.21", "1.37.0-r15"))}
+APK_VERSIONS = {"postgres": ("v3.24", {"zlib": "1.4-r0", "libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0",
+                                      **BUSYBOX["v3.24"]}),
                 "clickhouse": ("v3.24", {"libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0", "zlib": "1.4-r0",
-                                        "musl": "1.2.6-r3", "musl-utils": "1.2.6-r3"}),
-                "redis": ("v3.21", {"libcrypto3": "3.3.7-r2", "libssl3": "3.3.7-r2", "zlib": "1.4-r0"})}
+                                        "musl": "1.2.6-r3", "musl-utils": "1.2.6-r3", **BUSYBOX["v3.24"]}),
+                "redis": ("v3.21", {"libcrypto3": "3.3.7-r2", "libssl3": "3.3.7-r2", "zlib": "1.4-r0",
+                                   **BUSYBOX["v3.21"]})}
 APK_BYTES = {
+    ("v3.24", "x86_64", "busybox"): ("5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b", 504768),
+    ("v3.24", "x86_64", "busybox-binsh"): ("d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b", 1565),
+    ("v3.24", "x86_64", "ssl_client"): ("4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739", 4683),
+    ("v3.24", "aarch64", "busybox"): ("eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00", 521968),
+    ("v3.24", "aarch64", "busybox-binsh"): ("532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5", 1542),
+    ("v3.24", "aarch64", "ssl_client"): ("35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97", 5068),
+    ("v3.21", "x86_64", "busybox"): ("67e1e173513bb4d066b8961c3c3c445822567a744d5ed3b3a2c1eb384077cd5c", 506066),
+    ("v3.21", "x86_64", "busybox-binsh"): ("4954cf9708800af5ec91606b746e08e1553ea13b0e3a807e6147c06c5cdaa5bd", 1512),
+    ("v3.21", "x86_64", "ssl_client"): ("478b3e128a19f09bd77344101f0ee212dfb7e9a4a4fa0044df6c308cda2778b9", 4642),
+    ("v3.21", "aarch64", "busybox"): ("2e68f256500e52f2a99b82d19a9499fa8bd8c4ef5621eeec0a575618811b9130", 524961),
+    ("v3.21", "aarch64", "busybox-binsh"): ("172a21fac20f22e96424f187bf5bc8a57bf515180693df1f0225c19aeffd13d5", 1491),
+    ("v3.21", "aarch64", "ssl_client"): ("2667d7f96ede5377d11888c7c9d2c2aa10465beac6febccd44e4ce34c368e102", 5022),
     ("v3.21", "x86_64", "libcrypto3"): ("3c6fb1c90a974ef0fc83687868712340ca3df3ef5206cfc79fd81ff16f22596a", 1830965),
     ("v3.21", "x86_64", "libssl3"): ("00e674d00a80c9808580546dd388093c1c67f21628a9d70e27628bddc86a31e8", 358256),
     ("v3.21", "aarch64", "libcrypto3"): ("2303cca13dc8bba5798744a68abd07530abb35ab339d9cc4640fc53276049af0", 2149751),
@@ -199,10 +215,10 @@ def check_service_builds(root: Path, images: dict) -> dict:
                 service.get("runtime_tag") != images[name]["reference"] or \
                 images[name]["reference"] != f"shadai/{name}:{version}-maintained.6":
             raise ValueError(f"Maintained service recipe/reference mismatch: {name}")
-    if manifest.get("toolchain") != {"version": "go1.26.12", "image": "golang", "goproxy": "https://proxy.golang.org",
+    if manifest.get("toolchain") != {"version": "go1.27.5", "image": "golang", "goproxy": "https://proxy.golang.org",
                                      "gosumdb": "sum.golang.org", "gotoolchain": "local"}:
         raise ValueError("Maintained Go toolchain or checksum database mismatch")
-    if not images["golang"]["reference"].startswith("golang:1.26.12-alpine3.24@sha256:"):
+    if not images["golang"]["reference"].startswith("golang:1.27.5-alpine3.24@sha256:"):
         raise ValueError("Maintained Go image must use the exact approved compiler version")
     recipes = {name: (root / images[name]["dockerfile"]).read_text(encoding="utf-8") for name in SERVICES}
     for name, recipe in recipes.items():
@@ -323,9 +339,30 @@ def inventory(root: Path = ROOT) -> dict:
     return images
 
 
-def check_references(root: Path = ROOT) -> None:
+def _check_apk_archives(packages: dict) -> None:
+    """Probe only validated, immutable inputs. Native builds still verify APK signatures."""
+    checked = set()
+    for architectures in packages.values():
+        for records in architectures.values():
+            for record in records:
+                url = record["url"]
+                if url in checked:
+                    continue
+                try:
+                    with urllib.request.urlopen(url, timeout=30) as response:
+                        data = response.read(record["bytes"] + 1)
+                except OSError as exc:
+                    raise ValueError(f"Cannot retrieve pinned APK: {url}") from exc
+                if len(data) != record["bytes"] or hashlib.sha256(data).hexdigest() != record["sha256"]:
+                    raise ValueError(f"Pinned APK size or SHA256 mismatch: {url}")
+                checked.add(url)
+
+
+def check_references(root: Path = ROOT, *, apk_archives: bool = False) -> None:
     images = inventory(root)
-    check_service_builds(root, images)
+    manifest = check_service_builds(root, images)
+    if apk_archives:
+        _check_apk_archives(manifest["packages"])
     references = {value["reference"] for value in images.values()}
     bases = {image["reference"] for image in images.values() if image["role"] == "build-only"}
     for path in [*sorted((root / "docker").glob("Dockerfile.*")), root / "frontend/Dockerfile",
@@ -397,12 +434,15 @@ def check_registry(images: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registry", action="store_true", help="Read official public Docker registry metadata")
+    parser.add_argument("--apk-archives", action="store_true", help="Download and check each pinned Alpine archive")
     parser.add_argument("--reference", choices=tuple(inventory()), help="Print one recorded reference for CI")
     args = parser.parse_args()
     if args.reference:
+        if args.apk_archives:
+            parser.error("--apk-archives cannot be combined with --reference")
         print(inventory()[args.reference]["reference"])
         return
-    check_references()
+    check_references(apk_archives=args.apk_archives)
     if args.registry:
         check_registry(inventory())
     print("PASS: immutable official bases and exact maintained runtime recipes")
