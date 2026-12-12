@@ -7,6 +7,7 @@ import importlib.util
 import itertools
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -431,6 +432,40 @@ def filesystem_exception_diagnostic_trace():
     trace.grype_error_type = errno_runtime.GrypeRuntimeError
     trace.at("grype_prepare")
     return trace
+
+
+def test_grype_filesystem_log_reuses_only_the_closed_diagnostic(tmp_path, capsys):
+    error = filesystem_exception_diagnostic_error()
+    error.add_note("private-note\n::error::injected")
+    error.filename = "private-path"
+    error.args = ("private-message",)
+    filesystem_exception_diagnostic_trace().emit(tmp_path, error)
+    report, = tmp_path.glob("*.failure.json")
+    assert json.loads(report.read_bytes()) == filesystem_exception_diagnostic_value()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "Image scan diagnostic: " + report.read_text(encoding="ascii")
+
+
+def test_grype_filesystem_log_ignores_untrusted_detail_and_stays_quiet_outside_prepare(tmp_path, capsys):
+    error = filesystem_exception_diagnostic_error({"family": "os_error", "errno": "private-message"})
+    filesystem_exception_diagnostic_trace().emit(tmp_path, error)
+    logged = capsys.readouterr().err
+    assert "filesystem_exception" not in logged and "private-message" not in logged
+    trace = filesystem_exception_diagnostic_trace()
+    trace.at("grype_postcheck")
+    trace.emit(tmp_path, error)
+    assert capsys.readouterr().err == ""
+
+
+def test_closed_diagnostic_log_preserves_the_unsigned_file(tmp_path, monkeypatch):
+    def closed(_):
+        raise BrokenPipeError()
+
+    monkeypatch.setattr(components, "sys", SimpleNamespace(stderr=SimpleNamespace(write=closed)))
+    filesystem_exception_diagnostic_trace().emit(tmp_path, filesystem_exception_diagnostic_error())
+    report, = tmp_path.glob("*.failure.json")
+    assert json.loads(report.read_bytes()) == filesystem_exception_diagnostic_value()
 
 
 @pytest.mark.parametrize("family,category", [

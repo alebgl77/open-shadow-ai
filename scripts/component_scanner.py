@@ -14,6 +14,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import unquote
@@ -202,11 +203,12 @@ class FailureDiagnostic:
             if (after.st_dev, after.st_ino, stat.S_IFMT(after.st_mode)) != \
                     (before.st_dev, before.st_ino, stat.S_IFMT(before.st_mode)):
                 raise ValueError("Unsigned diagnostic output parent changed")
-            while data:
-                written = os.write(file_fd, data)
+            remaining = data
+            while remaining:
+                written = os.write(file_fd, remaining)
                 if written <= 0:
                     raise OSError("Unsigned diagnostic write refused")
-                data = data[written:]
+                remaining = remaining[written:]
         finally:
             try:
                 if file_fd is not None:
@@ -216,6 +218,14 @@ class FailureDiagnostic:
                 if directory_fd is not None:
                     closing, directory_fd = directory_fd, None
                     os.close(closing)
+
+        # Reuse the closed, validated payload. Never interpolate exception or path strings.
+        if value["stage"] == "grype_prepare" and value["code"] == "filesystem":
+            try:
+                sys.stderr.write("Image scan diagnostic: " + data.decode("ascii"))
+            except (OSError, ValueError):
+                pass  # A closed log must not replace the primary failure or invalidate the file.
+
 
 DOCUMENT_ROOT = "SPDXRef-DocumentRoot-Directory-sbom"
 EVIDENT_BY = "evident-by: indicates the package's existence is evident by the given file"

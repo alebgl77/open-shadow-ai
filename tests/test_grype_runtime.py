@@ -2488,6 +2488,78 @@ def test_live_tree_exact_byte_caps_remain_authoritative(live_tree, monkeypatch, 
             live_tree.budget_tree(transient=transient)
 
 
+@pytest.mark.skipif(not runtime.ANCHORED, reason="Requires directory-relative file descriptors")
+@pytest.mark.parametrize("stage", ["after_open", "before_names", "before_entry"])
+@pytest.mark.parametrize("update", ["activate", "remove", "oversize"])
+def test_live_update_follows_only_the_held_directory(live_tree, monkeypatch, stage, update):
+    remove = update == "remove"
+    leaf = live_tree.path / ("tmp/getter42" if remove else "database/grype-db-download42")
+    leaf.mkdir(parents=True)
+    payload = leaf / ("archive" if remove else "vulnerability.db")
+    payload.write_bytes(b"db")
+    if update == "oversize":
+        monkeypatch.setattr(runtime, "MAX_WORKSPACE", 1)
+
+    method = {"after_open": "check", "before_names": "names", "before_entry": "entry"}[stage]
+    original = getattr(runtime.Directory, method)
+    changed = []
+
+    def transition(directory, *args, **kwargs):
+        if directory.path == leaf and not changed:
+            changed.append(runtime.identity(os.fstat(directory.fd)))
+            if remove:
+                payload.unlink()
+                leaf.rmdir()
+            else:
+                leaf.rename(leaf.parent / "6")
+        return original(directory, *args, **kwargs)
+
+    monkeypatch.setattr(runtime.Directory, method, transition)
+    with pytest.raises(runtime.GrypeRuntimeError, match="byte_budget") if update == "oversize" else nullcontext():
+        live_tree.budget_tree(transient=True)
+    assert len(changed) == 1
+    if not remove:
+        assert changed[0] == runtime.identity((leaf.parent / "6").lstat())
+
+
+@pytest.mark.skipif(not runtime.ANCHORED, reason="Requires directory-relative file descriptors")
+@pytest.mark.parametrize("case", ["strict", "different", "symlink", "relocated", "wrong_name", "wrong_parent",
+                                  "missing_target", "ancestor", "replaced_source", "unanchored"])
+def test_update_transition_rejects_unconfirmed_changes(live_tree, monkeypatch, case):
+    relative = {"relocated": "tmp/getter123", "wrong_name": "database/grype-db-download-x",
+                "wrong_parent": "tmp/grype-db-download42"}.get(case, "database/grype-db-download42")
+    leaf = live_tree.path / relative
+    leaf.mkdir(parents=True)
+    target = leaf.parent / "6"
+    original = runtime.Directory.names
+    if case == "unanchored":
+        monkeypatch.setattr(runtime, "ANCHORED", False)
+
+    def transition(directory, **kwargs):
+        if directory.path == leaf:
+            if case == "ancestor":
+                leaf.parent.rename(live_tree.path / "other")
+            elif case in {"different", "symlink", "missing_target"}:
+                moved = leaf.rename(leaf.parent / "elsewhere")
+                if case == "different":
+                    target.mkdir()
+                if case == "symlink":
+                    target.symlink_to(moved, target_is_directory=True)
+            else:
+                leaf.rename(target)
+                if case == "replaced_source":
+                    leaf.mkdir()
+        return original(directory, **kwargs)
+
+    monkeypatch.setattr(runtime.Directory, "names", transition)
+    if case in {"different", "symlink", "relocated", "replaced_source"}:
+        with pytest.raises(runtime.GrypeRuntimeError, match="identity_changed"):
+            live_tree.budget_tree(transient=True)
+    else:
+        with pytest.raises(FileNotFoundError):
+            live_tree.budget_tree(transient=case != "strict")
+
+
 def test_live_tree_post_reap_scan_catches_aggregate_growth_hidden_from_live_observation(live_tree, monkeypatch):
     (live_tree.path / "vulnerability.db").touch()
     (live_tree.path / "download").touch()
