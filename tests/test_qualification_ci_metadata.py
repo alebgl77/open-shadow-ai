@@ -640,6 +640,11 @@ def test_workflow_whole_source_preserves_every_original_command_guard_and_job(wo
         reviewed_block = f"    {comment}\n    runs-on: {current}\n"
         assert original.count(reviewed_block) == 1
         original = original.replace(reviewed_block, f"    runs-on: {previous}\n", 1)
+    # The immutable Trivy prefetch must occur once immediately before each original scan.
+    pull = "          python scripts/verify-image-pins.py --pull-trivy\n"
+    scan = "          python scripts/scan-images.py --input artifacts/runtime.oci.tar "
+    assert original.count(pull) == original.count(pull + scan) == 2
+    original = original.replace(pull + scan, scan)
     # Only the reviewed demo steps may follow the frontend build before the existing audit.
     frontend_build = "      - run: npm run build\n        working-directory: frontend\n"
     demo_steps = (

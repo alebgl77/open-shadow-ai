@@ -367,6 +367,7 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt
           python scripts/verify-oci-evidence.py artifacts/runtime.oci.tar --platform '${{ steps.tools.outputs.platform }}' --output artifacts/evidence.json
+          python scripts/verify-image-pins.py --pull-trivy
           python scripts/scan-images.py --input artifacts/runtime.oci.tar --image '${{ matrix.image }}' --platform '${{ steps.tools.outputs.platform }}' --source-commit '${{ github.sha }}' --repository '${{ github.repository }}' --output artifacts/image-audit
           python scripts/verify-scan-evidence.py --input artifacts/runtime.oci.tar --audit artifacts/image-audit --image '${{ matrix.image }}' --platform '${{ steps.tools.outputs.platform }}' --source-commit '${{ github.sha }}' --repository '${{ github.repository }}' --output 'artifacts/image-audit/${{ matrix.image }}.evidence-manifest.json'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -439,6 +440,7 @@ jobs:
             mkdir -p artifacts/image-audit
             python scripts/observe-clickhouse-version.py --input artifacts/runtime.oci.tar --platform '${{ steps.tools.outputs.platform }}' --source-commit '${{ github.sha }}' --repository '${{ github.repository }}' --output artifacts/image-audit/clickhouse.principal-observation.json
           fi
+          python scripts/verify-image-pins.py --pull-trivy
           python scripts/scan-images.py --input artifacts/runtime.oci.tar --image '${{ matrix.service }}' --platform '${{ steps.tools.outputs.platform }}' --source-commit '${{ github.sha }}' --repository '${{ github.repository }}' --output artifacts/image-audit
           python scripts/verify-scan-evidence.py --input artifacts/runtime.oci.tar --audit artifacts/image-audit --image '${{ matrix.service }}' --platform '${{ steps.tools.outputs.platform }}' --source-commit '${{ github.sha }}' --repository '${{ github.repository }}' --output 'artifacts/image-audit/${{ matrix.service }}.evidence-manifest.json'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

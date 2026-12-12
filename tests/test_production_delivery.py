@@ -50,6 +50,53 @@ def delivery_tree(tmp_path):
     return tmp_path
 
 
+@pytest.mark.parametrize("status", ["502 Bad Gateway", "503 Service Unavailable", "504 Gateway Timeout"])
+@pytest.mark.parametrize("recover", [True, False])
+def test_trivy_pull_retries_only_the_same_digest_before_scanning(monkeypatch, status, recover):
+    reference = IMAGES.inventory()["trivy"]["reference"]
+    digest = reference.split("@")[1]
+    calls, sleeps = [], []
+    monkeypatch.setattr(IMAGES.time, "sleep", sleeps.append)
+
+    def pull(command, **options):
+        calls.append(tuple(command))
+        assert options == {"check": True, "stderr": subprocess.PIPE, "timeout": 90}
+        if recover and len(calls) == 3:
+            return
+        message = ("Error response from daemon: unexpected status from GET request to "
+                   f"https://registry-1.docker.io/v2/aquasec/trivy/manifests/{digest}: {status}\n")
+        raise subprocess.CalledProcessError(1, command, stderr=message.encode())
+
+    monkeypatch.setattr(IMAGES.subprocess, "run", pull)
+    if recover:
+        IMAGES.pull_trivy()
+    else:
+        with pytest.raises(RuntimeError, match="after three attempts"):
+            IMAGES.pull_trivy()
+    assert calls == [("docker", "pull", "--quiet", reference)] * 3
+    assert sleeps == [5, 15]
+
+
+@pytest.mark.parametrize("host,code,status", [
+    ("registry-1.docker.io", 1, "401 Unauthorized"),
+    ("registry-1.docker.io", 1, "429 Too Many Requests"),
+    ("registry-1.docker.io", 1, "digest mismatch"),
+    ("registry-1.docker.io", -9, "502 Bad Gateway"),
+    ("elsewhere.invalid", 1, "502 Bad Gateway"),
+])
+def test_trivy_pull_other_failures_stop_immediately(monkeypatch, host, code, status):
+    monkeypatch.setattr(IMAGES.time, "sleep", lambda _: pytest.fail("unexpected retry"))
+
+    def refuse(command, **options):
+        message = (f"unexpected status from HEAD request to https://{host}/v2/"
+                   f"aquasec/trivy/blobs/sha256:{'0' * 64}: {status}")
+        raise subprocess.CalledProcessError(code, command, stderr=message.encode())
+
+    monkeypatch.setattr(IMAGES.subprocess, "run", refuse)
+    with pytest.raises(RuntimeError, match="outside the retry policy"):
+        IMAGES.pull_trivy()
+
+
 def test_committed_locks_and_images_are_complete(delivery_tree):
     LOCK.check(delivery_tree)
     IMAGES.check_references(delivery_tree)

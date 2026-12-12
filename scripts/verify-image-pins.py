@@ -5,6 +5,8 @@ import hashlib
 import json
 import re
 import shlex
+import subprocess
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -431,12 +433,44 @@ def check_registry(images: dict) -> None:
         print(f"PASS: {name}, exact tag/index SHA256, linux/amd64 + linux/arm64")
 
 
+def pull_trivy() -> None:
+    """Fetch the pinned scanner independently. Never retry a scan or a build."""
+    reference = inventory()["trivy"]["reference"]
+    command = ["docker", "pull", "--quiet", reference]
+    delays = iter((5, 15))
+    while True:
+        try:
+            subprocess.run(command, check=True, stderr=subprocess.PIPE, timeout=90)
+            return
+        except subprocess.CalledProcessError as error:
+            gateway = re.search(
+                rb"unexpected status from (?:GET|HEAD) request to https://registry-1\.docker\.io/v2/"
+                rb"aquasec/trivy/(?:manifests|blobs)/sha256:[a-f0-9]{64}: "
+                rb"(502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)\s*\Z",
+                error.stderr or b"",
+            )
+            if error.returncode != 1 or gateway is None:
+                raise RuntimeError("Pinned Trivy pull failed outside the retry policy") from error
+            delay = next(delays, None)
+            if delay is None:
+                raise RuntimeError("Pinned Trivy pull failed after three attempts") from error
+            status = gateway.group(1).decode("ascii")
+            print(f"Docker Hub returned {status}, retrying Trivy pull in {delay}s", flush=True)
+            time.sleep(delay)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registry", action="store_true", help="Read official public Docker registry metadata")
     parser.add_argument("--apk-archives", action="store_true", help="Download and check each pinned Alpine archive")
     parser.add_argument("--reference", choices=tuple(inventory()), help="Print one recorded reference for CI")
+    parser.add_argument("--pull-trivy", action="store_true", help="Pull only the recorded Trivy image for CI")
     args = parser.parse_args()
+    if args.pull_trivy:
+        if args.reference or args.registry or args.apk_archives:
+            parser.error("--pull-trivy must be used alone")
+        pull_trivy()
+        return
     if args.reference:
         if args.apk_archives:
             parser.error("--apk-archives cannot be combined with --reference")
