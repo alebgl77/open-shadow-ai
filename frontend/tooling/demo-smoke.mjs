@@ -70,6 +70,31 @@ async function exercise(browser, origin, [locale, title, confidence], width) {
   await expect(table.getByRole('link', { name: 'Ollama', exact: true })).toBeVisible()
   await checkLayout(page, 'discoveries-' + label)
 
+  await table.getByRole('link', { name: 'Perplexity', exact: true }).click()
+  const inspect = main.locator('a[href="/network?catalog_match_id=catalog-7"]')
+  await expect(inspect).toBeVisible()
+  await checkLayout(page, 'discovery-evidence-' + label)
+  await inspect.click()
+  await expect(page).toHaveURL(origin + '/network?catalog_match_id=catalog-7')
+  const observations = main.getByRole('table')
+  await expect(observations.getByRole('rowheader').filter({ hasText: 'Perplexity' })).toHaveCount(5)
+  await observations.locator('summary').first().click()
+  await checkLayout(page, 'network-evidence-' + label)
+  const tls = main.getByRole('button', { name: /TLS/ })
+  await tls.click()
+  await expect(tls).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/catalog_match_id=catalog-7.*protocol=TLS/)
+  await expect(observations).toHaveCount(0)
+  await tls.click()
+  await expect(observations.getByRole('rowheader')).toHaveCount(5)
+
+  for (const [path, tool] of [['local-ai', 'Ollama'], ['oauth-apps', 'Otter.ai']]) {
+    if (width === 360) await page.locator('button[aria-controls="app-navigation"]').click()
+    await page.getByRole('navigation').locator(`a[href="/${path}"]`).click()
+    await expect(main.getByRole('link', { name: tool, exact: true })).toBeVisible()
+    await checkLayout(page, path + '-' + label)
+  }
+
   if (width === 360) await page.locator('button[aria-controls="app-navigation"]').click()
   await page.getByRole('navigation').locator('a[href="/governance"]').click()
   const policies = main.getByRole('table')

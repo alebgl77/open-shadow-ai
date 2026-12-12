@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from typing import Annotated
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -30,10 +31,14 @@ async def list_catalog(
     status: str = "active",
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
+    ids: Annotated[list[str] | None, Query(max_length=100)] = None,
     _user: UserORM = Depends(get_current_user),
     session: AsyncSession = Depends(get_postgres_session, scope="function"),
 ):
     query = select(CatalogItemORM).where(CatalogItemORM.status == status)
+    if ids is not None:
+        # A page of observations can reference services anywhere in the catalog.
+        query = query.where(CatalogItemORM.catalog_item_id.in_(ids))
     if search:
         query = query.where(CatalogItemORM.canonical_name.ilike(f"%{search}%"))
     if category:

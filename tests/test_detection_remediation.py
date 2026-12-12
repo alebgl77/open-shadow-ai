@@ -185,7 +185,7 @@ async def test_event_queries_leave_loop_responsive_and_keep_shared_client_serial
         expected = {"cid": "example-tool", "tenant": "test-org"}
         if kind == "items":
             expected.update(limit=2, offset=4)
-            assert "LIMIT 1 BY event_id" in sql and "ORDER BY timestamp DESC" in sql
+            assert "LIMIT 1 BY event_id" in sql and "ORDER BY timestamp DESC, event_id DESC" in sql
         assert params == expected
 
 
@@ -200,6 +200,17 @@ async def test_event_query_errors_propagate_without_partial_success(monkeypatch,
         await detections.get_detection_events(uuid4(), 1, 20, SimpleNamespace(), session)
     assert error.value is failure
     assert execute.call_count == (1 if failed_query == "items" else 2)
+
+
+@pytest.mark.parametrize("catalog_id", [None, ""])
+async def test_unattributed_detection_never_lists_unmatched_events(monkeypatch, catalog_id):
+    clickhouse = Mock()
+    monkeypatch.setattr(detections, "get_clickhouse", clickhouse)
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(one_or_none=lambda: (catalog_id,))
+    result = await detections.get_detection_events(uuid4(), 2, 20, SimpleNamespace(), session)
+    assert result == {"items": [], "total": 0, "page": 2, "page_size": 20}
+    clickhouse.assert_not_called()
 
 
 async def test_missing_detection_does_not_query_clickhouse(monkeypatch):

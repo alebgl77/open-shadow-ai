@@ -69,7 +69,7 @@ describe('passive network console', () => {
     }
     expect(screen.getByText('Status unknown')).toBeTruthy()
     expect(screen.getByText(/A lookup or connection is not proof of AI use/)).toBeTruthy()
-    expect(get).toHaveBeenCalledWith('/catalog?page_size=100')
+    expect(get).toHaveBeenCalledWith('/catalog?ids=opaque-catalog-id&page_size=20', expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(get).toHaveBeenCalledWith('/network/events?hours=24&page=1&page_size=20', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
@@ -91,7 +91,7 @@ describe('passive network console', () => {
     })
     mount()
     expect(await screen.findAllByText('research.example.test')).not.toHaveLength(0)
-    expect(screen.getByText(/Service labels are unavailable/)).toBeTruthy()
+    expect(await screen.findByText(/Service labels are unavailable/)).toBeTruthy()
     expect(screen.queryByText('opaque-catalog-id')).toBeNull()
     expect(screen.queryByText('Reviewed research service')).toBeNull()
   })
@@ -151,6 +151,33 @@ describe('passive network console', () => {
     await waitFor(() => expect(screen.getByLabelText('Current location').textContent).toContain('page=2'))
     fireEvent.change(screen.getByRole('combobox', { name: 'Observation window' }), { target: { value: '72' } })
     expect(screen.getByLabelText('Current location').textContent).toContain('hours=72&page=1')
+  })
+
+  it('retains the exact catalog key through protocol changes and clears it without losing the window', async () => {
+    const get = serve({
+      events: { ...events, items: [{ ...observation, catalog_match_id: 'tool&id=1' }] },
+      catalog: [{ ...catalog[0], catalog_item_id: 'tool&id=1' }],
+    })
+    mount('/network?catalog_match_id=tool%26id%3D1&hours=72&page=2')
+    await screen.findAllByText('Reviewed research service')
+    expect(get).toHaveBeenCalledWith('/network/events?hours=72&page=2&page_size=20&catalog_match_id=tool%26id%3D1', expect.any(Object))
+    const dns = screen.getByRole('button', { name: /DNS/ })
+    fireEvent.click(dns)
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/network/events?hours=72&page=1&page_size=20&protocol=DNS&catalog_match_id=tool%26id%3D1', expect.any(Object)))
+    expect(dns.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear service filter' }))
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/network/events?hours=72&page=1&page_size=20&protocol=DNS', expect.any(Object)))
+    expect(screen.queryByText('tool&id=1')).toBeNull()
+    expect(screen.getByText('All services and protocols · last 72 hours')).toBeTruthy()
+  })
+
+  it('avoids a catalog request for unmatched events and distinguishes an empty filter from all services', async () => {
+    const get = serve({ events: { ...events, items: [{ ...observation, matched: false, catalog_match_id: null }] } })
+    mount('/network?catalog_match_id=')
+    await screen.findByText('research.example.test')
+    expect(get).toHaveBeenCalledWith('/network/events?hours=24&page=1&page_size=20&catalog_match_id=', expect.any(Object))
+    expect(get.mock.calls.some(([url]) => url?.startsWith('/catalog'))).toBe(false)
+    expect(screen.queryByText('Loading service labels…')).toBeNull()
   })
 
   it('normalizes unsupported URL filters before issuing requests', async () => {
@@ -234,7 +261,7 @@ describe('network integration with source and detection views', () => {
     expect(screen.getByText('plain-network-sample')).toBeTruthy()
     expect(screen.getByText('unchanged-proxy-sample')).toBeTruthy()
     expect(within(region).getByText('DNS').parentElement?.textContent).toBe('DNS3')
-    expect(screen.getByRole('link', { name: 'Inspect network observations' }).getAttribute('href')).toBe('/network')
+    expect(screen.getByRole('link', { name: 'Inspect network observations' }).getAttribute('href')).toBe('/network?catalog_match_id=catalog-1')
   })
 
   it('keeps safe detection summaries for viewers while withholding a supplied detailed network sample', async () => {
@@ -260,7 +287,7 @@ describe('network integration with source and detection views', () => {
   it.each(['analyst', 'admin'] as const)('keeps the existing missing-sample state and inspection link for %s', async role => {
     useAuthStore.getState().login('csrf-reviewer', { ...analyst, role })
     const original = demoRequest('get', '/detections/demo-1') as Detection
-    const detection = { ...original, evidence_bundle: { network: { event_count: 3, protocol_counts: { DNS: 3 } } } }
+    const detection = { ...original, catalog_item_id: null, evidence_bundle: { network: { event_count: 3, protocol_counts: { DNS: 3 } } } }
     vi.spyOn(client, 'get').mockImplementation(async url => ({ data: url?.endsWith('/timeline') ? [] : detection }))
     mount('/discoveries/demo-1')
     const region = await screen.findByRole('region', { name: 'Network evidence' })
@@ -268,6 +295,26 @@ describe('network integration with source and detection views', () => {
     expect(within(region).getByText('Retained sample: up to 10 observations.')).toBeTruthy()
     expect(within(region).getByRole('link', { name: 'Inspect network observations' }).getAttribute('href')).toBe('/network')
     expect(screen.queryByText('Detailed network observations are available to analysts and administrators.')).toBeNull()
+  })
+
+  it('follows Perplexity into scoped DNS observations and keeps the global totals separate', async () => {
+    useAuthStore.getState().enterDemo()
+    mount('/discoveries/demo-7')
+    fireEvent.click(await screen.findByRole('link', { name: 'Inspect network observations' }))
+    expect(await screen.findByText('5 observations · page 1 of 1')).toBeTruthy()
+    expect(screen.getByText('Imported observations').parentElement?.textContent).toContain('28')
+    const table = await screen.findByRole('table', { name: 'Observation evidence' })
+    await waitFor(() => expect(within(table).getAllByText('Perplexity')).toHaveLength(5))
+    expect(within(table).queryByText('Claude')).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Observation window' }), { target: { value: '168' } })
+    expect(await screen.findByText('6 observations · page 1 of 1')).toBeTruthy()
+    const tls = screen.getByRole('button', { name: /TLS/ })
+    fireEvent.click(tls)
+    expect(await screen.findByText('No network observations in this selection')).toBeTruthy()
+    fireEvent.click(tls)
+    expect(await screen.findByText('6 observations · page 1 of 1')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear service filter' }))
+    expect(await screen.findByText('36 observations · page 1 of 2')).toBeTruthy()
   })
 
   it('keeps demo counts consistent across protocol, match and sensor totals in every window', () => {

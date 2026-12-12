@@ -32,3 +32,10 @@ async def test_catalog_tie_across_page_limit(identity_sessions, monkeypatch):
             )
             assert response.headers["X-Total-Count"] == "101"
             assert [row.catalog_item_id for row in rows] == expected
+
+        response = Response()
+        rows = await list_catalog(
+            response, ids=["b", "b", "off", "missing", "z-01"], page=1, page_size=20, session=session
+        )
+        assert [row.catalog_item_id for row in rows] == ["z-01", "b"]
+        assert response.headers["X-Total-Count"] == "2"

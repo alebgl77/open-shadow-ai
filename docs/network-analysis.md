@@ -2,6 +2,14 @@
 
 Open Shadow AI imports DNS, TLS, QUIC and HTTP metadata, associates visible hostnames with the reviewed catalog, and exposes the evidence at **Explore → Network** (`/network`). This records observations of service names, not completed AI requests, prompts, model choices, tokens or cost. Repeated network observations do not increase confidence.
 
+## Follow a discovery
+
+Analysts and administrators can open **Inspect network observations** from a discovery's network evidence. The event table uses the exact catalog ID when available. Change the time window or select a protocol to narrow the results. **Clear service filter** keeps the window and protocol and returns to the first page. Without a catalog association, the link opens the general view.
+
+The overview covers **all services and protocols** in the window. Its counts can differ from the filtered table and from a discovery's retained sample. In the demo, Perplexity has five DNS observations in 24 hours and six in seven days. Selecting TLS leaves the table empty. That result says nothing about traffic outside the observed window.
+
+Each results page resolves the active services it displays in one catalog request. The optional repeated `ids` query parameter on `GET /api/v1/catalog` accepts up to 100 exact identifiers and composes with the standard filters before pagination. Unknown or inactive IDs leave the observed hostname visible.
+
 ## Choose a vantage point
 
 Deploy the sensor where it can observe the intended traffic: a switch SPAN port, a network TAP or a deliberately configured cloud traffic mirror. Record the location, capture scope and limitations in your operational inventory, and keep its `--sensor-id` stable. The collector persists that ID as `collector_id`, with `site_id`, timestamp, parser version, protocol and IPv4/IPv6 addresses. Installation does not discover or configure network infrastructure.

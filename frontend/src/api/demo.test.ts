@@ -4,6 +4,7 @@ import { demoRequest, resetDemo } from './demo'
 import { useAuthStore } from '@/stores/auth'
 import client from './client'
 import { listDetections, type Detection, type DetectionListResponse } from './detections'
+import type { NetworkEvents } from './network'
 import { csvCell } from '@/lib/export'
 import type { Governance } from '@/types'
 import { listCatalogPage } from './catalog'
@@ -16,6 +17,47 @@ describe('explicit synthetic workspace', ()=>{
     expect(page.total).toBe(4)
     expect(page.items.map(row => row.canonical_name)).toEqual(['Microsoft Copilot', 'Perplexity'])
     expect(await listCatalogPage({ search: 'absent' })).toEqual({ items: [], total: 0 })
+    const scoped = await listCatalogPage({ ids: ['catalog-7', 'catalog-7', 'missing', 'catalog-2'] })
+    expect(scoped.total).toBe(2)
+    expect(scoped.items.map(row => row.canonical_name)).toEqual(['Claude', 'Perplexity'])
+  })
+  it('uses the same signatures in the catalog and in the retained samples', () => {
+    const sample = (field: string, value: string) => ({
+      matched_field: field, sample_values: [value], sample_observations: [{ field, value }],
+    })
+    expect(demoRequest('get', '/catalog/catalog-5')).toMatchObject({ processes: ['ollama'], local_ports: [11434] })
+    expect(demoRequest('get', '/detections/demo-5')).toMatchObject({
+      evidence_bundle: { endpoint: {
+        matched_field: 'process_name', sample_values: ['ollama', '11434'],
+        sample_observations: [{ field: 'process_name', value: 'ollama' }, { field: 'local_port', value: '11434' }],
+      } },
+    })
+    expect(demoRequest('get', '/catalog/catalog-8')).toMatchObject({ processes: [], container_patterns: ['^vllm/vllm-openai$'] })
+    expect(demoRequest('get', '/detections/demo-8')).toMatchObject({
+      evidence_bundle: { endpoint: sample('container_image', 'vllm/vllm-openai') },
+    })
+    expect(demoRequest('get', '/detections/demo-6')).toMatchObject({
+      evidence_bundle: { browser: sample('extension_id', 'demo-extension-id') },
+    })
+    expect(demoRequest('get', '/catalog/catalog-4')).toMatchObject({ oauth_app_ids: ['demo-otter-app'] })
+    expect(demoRequest('get', '/detections/demo-4')).toMatchObject({
+      evidence_bundle: { oauth: sample('oauth_app_id', 'demo-otter-app'), _oauth_scopes: ['Calendars.Read', 'Mail.Read'] },
+    })
+  })
+  it('connects the Perplexity discovery to the same DNS observations across windows', () => {
+    const path = '/network/events?catalog_match_id=catalog-7'
+    const records = demoRequest('get', path + '&hours=168') as NetworkEvents
+    expect(records.total).toBe(6)
+    expect(records.items.every(row => row.protocol === 'DNS' && row.domain === 'perplexity.ai')).toBe(true)
+    expect(demoRequest('get', path + '&hours=24')).toMatchObject({ total: 5 })
+    expect(demoRequest('get', path + '&protocol=TLS')).toMatchObject({ total: 0 })
+    expect(demoRequest('get', '/detections/demo-7')).toMatchObject({
+      catalog_item_id: 'catalog-7', source_types: ['dns', 'network'], total_events_count: 96 + records.total,
+      evidence_bundle: {
+        dns: { event_count: 96, matched_field: 'domain', sample_values: ['perplexity.ai'] },
+        network: { event_count: records.total, protocol_counts: { DNS: records.total, TLS: 0 }, network_observations: records.items },
+      },
+    })
   })
   it('keeps expired catalog approvals ahead of older approvals and resets new policies', () => {
     const list = () => demoRequest('get', '/governance?target_type=catalog_item') as Governance[]
@@ -46,10 +88,41 @@ describe('explicit synthetic workspace', ()=>{
     expect(demoRequest('post', '/exports/detections?format=json&search=CATALOG-5'))
       .toMatchObject({ count: 1, detections: [target] })
   })
-  it('provides internally consistent event aggregates and unknown cost', ()=>{
-    const evidence = demoRequest('get','/dashboard/evidence') as {total_events:number; by_source:Array<{events:number}>; measurement:{cost_usd:number|null}}
-    expect(evidence.by_source.reduce((sum,source)=>sum+source.events,0)).toBe(evidence.total_events)
+  it('counts matched observations once and keeps unmatched events in the dashboard total', () => {
+    const evidence = demoRequest('get', '/dashboard/evidence') as {
+      total_events: number; by_source: { events: number }[]; by_category: { events: number }[]; measurement: { cost_usd: number | null }
+    }
+    const { items } = demoRequest('get', '/detections') as DetectionListResponse
+    const unmatched = demoRequest('get', '/network/events?hours=168&catalog_match_id=') as NetworkEvents
+    expect(items.reduce((sum, item) => sum + item.total_events_count, unmatched.total)).toBe(evidence.total_events)
+    for (const breakdown of [evidence.by_source, evidence.by_category]) {
+      expect(breakdown.reduce((sum, row) => sum + row.events, 0)).toBe(evidence.total_events)
+    }
     expect(evidence.measurement.cost_usd).toBeNull()
+  })
+  it('appends analyst notes, preserving earlier entries until the demo resets', () => {
+    const path = '/detections/demo-5'
+    demoRequest('patch', path, { analyst_notes: 'Initial finding' })
+    demoRequest('patch', path, { analyst_status: 'investigating', analyst_notes: null })
+    const result = demoRequest('patch', path, { analyst_notes: 'Second review' }) as Detection
+    expect(result.analyst_notes?.split('\n')).toEqual([
+      expect.stringMatching(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] Demo reviewer: Initial finding$/),
+      expect.stringMatching(/Demo reviewer: Second review$/),
+    ])
+    expect(result.risk_score_stale).toBe(false)
+    resetDemo()
+    expect(demoRequest('get', path)).toMatchObject({ analyst_notes: null })
+  })
+  it('exports the last calculated score with freshness and the current approval status', () => {
+    const csv = () => demoRequest('post', '/exports/detections?format=csv&search=catalog-5') as string
+    expect(csv()).toContain('"risk_score","risk_level","risk_score_stale","governance_status"')
+    expect(csv()).toContain('"57","medium","False","expired"')
+    demoRequest('post', '/governance', {
+      target_type: 'catalog_item', target_id: 'catalog-5', org_classification: 'tolerated',
+    })
+    expect(csv()).toContain('"57","medium","True","active"')
+    demoRequest('patch', '/detections/demo-5', { classification: 'sanctioned' })
+    expect(csv()).toContain('"57","medium","True","none"')
   })
   it('groups active first observations into UTC dates and updates the chart after review', () => {
     const trend = (days: number) => demoRequest('get', '/dashboard/trend?days=' + days) as { date: string; count: number }[]

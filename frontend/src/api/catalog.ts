@@ -1,12 +1,13 @@
 import client from './client'
 import type { CatalogItem } from '@/types'
 
-type CatalogFilters = { search?: string; category?: string; page?: number; page_size?: number }
+type CatalogFilters = { search?: string; category?: string; page?: number; page_size?: number; ids?: string[] }
 
 function catalogPath(params: CatalogFilters = {}) {
   const query = new URLSearchParams()
   if (params.search) query.set('search', params.search)
   if (params.category) query.set('category', params.category)
+  for (const id of params.ids ?? []) query.append('ids', id)
   if (params.page != null) query.set('page', String(params.page))
   query.set('page_size', String(params.page_size ?? 100))
   return `/catalog?${query}`

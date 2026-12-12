@@ -9,54 +9,101 @@ import { CATALOG_MATCHES, ENABLED_STATES, IDENTITY_DAYS_DEFAULT, INSTALL_SOURCES
 const NOW = Date.now()
 const ago = (hours: number) => new Date(NOW - hours * 3600000).toISOString()
 const seeds = [
-  ['ChatGPT', 'saas_app', 'unsanctioned', 78, 0.94, 12, 486, 'proxy', 'chatgpt.com', 2],
-  ['Claude', 'saas_app', 'tolerated', 43, 0.91, 8, 312, 'proxy', 'claude.ai', 3],
-  ['Microsoft Copilot', 'saas_app', 'sanctioned', 18, 0.98, 24, 624, 'dns', 'copilot.microsoft.com', 14],
-  ['Otter.ai', 'oauth_app', 'unsanctioned', 89, 0.96, 3, 42, 'oauth', 'Calendars.Read', 2],
-  ['Ollama', 'local_runtime', 'unknown', 57, 0.88, 2, 23, 'endpoint', '11434', 6],
-  ['Sider', 'browser_extension', 'unknown', 64, 0.92, 4, 48, 'browser', 'demo-extension-id', 9],
-  ['Perplexity', 'saas_app', 'unknown', 48, 0.71, 5, 96, 'dns', 'perplexity.ai', 26],
-  ['vLLM', 'local_container', 'tolerated', 39, 0.87, 1, 18, 'endpoint', 'vllm/vllm-openai', 10],
-  ['OpenAI API', 'api_service', 'sanctioned', 25, 0.99, 2, 128, 'instrumented', 'gpt-4.1-mini', 26],
+  { name: 'ChatGPT', type: 'saas_app', classification: 'unsanctioned', risk: 78, confidence: .94, users: 12, events: 486, daysAgo: 2,
+    source: 'proxy', field: 'domain', sample: 'chatgpt.com' },
+  { name: 'Claude', type: 'saas_app', classification: 'tolerated', risk: 43, confidence: .91, users: 8, events: 312, daysAgo: 3,
+    source: 'proxy', field: 'domain', sample: 'claude.ai' },
+  { name: 'Microsoft Copilot', type: 'saas_app', classification: 'sanctioned', risk: 18, confidence: .98, users: 24, events: 624, daysAgo: 14,
+    source: 'dns', field: 'domain', sample: 'copilot.microsoft.com' },
+  { name: 'Otter.ai', type: 'oauth_app', classification: 'unsanctioned', risk: 89, confidence: .96, users: 3, events: 42, daysAgo: 2,
+    source: 'oauth', field: 'oauth_app_id', sample: 'demo-otter-app' },
+  { name: 'Ollama', type: 'local_runtime', classification: 'unknown', risk: 57, confidence: .88, users: 2, events: 23, daysAgo: 6,
+    source: 'endpoint', field: 'process_name', sample: 'ollama', port: 11434 },
+  { name: 'Sider', type: 'browser_extension', classification: 'unknown', risk: 64, confidence: .92, users: 4, events: 48, daysAgo: 9,
+    source: 'browser', field: 'extension_id', sample: 'demo-extension-id' },
+  { name: 'Perplexity', type: 'saas_app', classification: 'unknown', risk: 48, confidence: .71, users: 5, events: 96, daysAgo: 26,
+    source: 'dns', field: 'domain', sample: 'perplexity.ai' },
+  { name: 'vLLM', type: 'local_container', classification: 'tolerated', risk: 39, confidence: .87, users: 1, events: 18, daysAgo: 10,
+    source: 'endpoint', field: 'container_image', sample: 'vllm/vllm-openai' },
+  { name: 'OpenAI API', type: 'api_service', classification: 'sanctioned', risk: 25, confidence: .99, users: 2, events: 128, daysAgo: 26,
+    source: 'instrumented', field: 'domain', sample: 'api.openai.com' },
 ] as const
-function seedDetections(): Detection[] {
-  return seeds.map(([name, type, classification, risk, confidence, users, events, source, sample, daysAgo], index) => ({
-    detection_id: `demo-${index + 1}`, entity_name: name, entity_type: type, entity_category: 'AI assistant', catalog_item_id: `catalog-${index + 1}`,
-    classification, shadow_ai_status: classification === 'unsanctioned' ? 'shadow_ai' : 'known', confidence_score: confidence,
-    governance_status: demoApproval(`catalog-${index + 1}`),
-    confidence_level: confidence >= .9 ? 'very_high' : 'high', risk_score: risk, risk_level: risk >= 86 ? 'critical' : risk >= 71 ? 'high' : risk >= 51 ? 'medium' : risk >= 26 ? 'low' : 'info',
-    first_seen_at: ago(24 * daysAgo), last_seen_at: ago(index / 8), impacted_users_count: users, impacted_devices_count: Math.max(1, users - 1), total_events_count: events,
-    source_types: [source], primary_evidence: sample, evidence_bundle: {
-      [source]: { first_seen: ago(24 * daysAgo), last_seen: ago(index / 8), matched_field: source === 'endpoint' ? 'process' : 'domain_or_identifier', event_count: events, sample_values: [sample], confidence_base: confidence },
-      _users: Array.from({ length: Math.min(users, 4) }, (_, i) => `demo-team-${i + 1}@example.test`),
-      ...(type === 'oauth_app' ? { _oauth_scopes: ['Calendars.Read', 'Mail.Read'] } : {}),
-      confidence_factors: [{ factor: 'catalog_match', value: confidence, description: 'Catalog identifier match (synthetic)' }],
-      risk_factors: [{ factor: 'review_score', value: risk, description: 'Illustrative review-priority score' }],
-    }, reasoning_summary: 'Synthetic evidence matched a catalog identifier. A match establishes an observed signal; it does not establish prompt content or data disclosure.',
-    analyst_status: index < 2 || index === 3 || index === 5 ? 'new' : 'classified', analyst_notes: null, reviewed_at: null,
-    recommended_action: 'Review evidence and organizational approval.', created_at: ago(24 * daysAgo), updated_at: ago(index / 8),
-  }))
-}
-let detections = seedDetections()
-const audit: Array<Record<string, unknown>> = []
-export function resetDemo() { resetPolicies(); detections = seedDetections(); audit.length = 0 }
-const catalog: CatalogItem[] = seeds.map(([name, type, , , , , , source, sample], i) => ({ catalog_item_id: `catalog-${i + 1}`, canonical_name: name, aliases: [], category: type, vendor: name, description: 'Synthetic demo catalog entry.', domains: ['dns', 'proxy'].includes(source) ? [sample] : [], processes: source === 'endpoint' ? [name.toLowerCase()] : [], url_patterns: [], extension_ids: source === 'browser' ? [sample] : [], oauth_app_ids: [], local_ports: [], local_paths: [], container_patterns: [], user_agent_patterns: [], rule_tags: [], default_trust_level: 'unknown', status: 'active', source_of_truth: 'synthetic demo', local_override: false, created_at: ago(72), updated_at: ago(2) }))
+
+const catalog: CatalogItem[] = seeds.map((seed, index) => {
+  const { name, type, field, sample } = seed
+  return {
+    catalog_item_id: `catalog-${index + 1}`, canonical_name: name, aliases: [], category: type, vendor: name,
+    description: 'Synthetic demo catalog entry.', domains: field === 'domain' ? [sample] : [],
+    processes: field === 'process_name' ? [sample] : [], local_ports: 'port' in seed ? [seed.port] : [],
+    extension_ids: field === 'extension_id' ? [sample] : [], oauth_app_ids: field === 'oauth_app_id' ? [sample] : [],
+    container_patterns: field === 'container_image' ? [`^${sample}$`] : [],
+    url_patterns: [], local_paths: [], user_agent_patterns: [], rule_tags: [], default_trust_level: 'unknown',
+    status: 'active', source_of_truth: 'synthetic demo', local_override: false, created_at: ago(72), updated_at: ago(2),
+  }
+})
 
 const networkEvents: NetworkEvent[] = Array.from({ length: 36 }, (_, index) => {
   const protocol = NETWORK_PROTOCOLS[index % NETWORK_PROTOCOLS.length]
   const named = index % 7 !== 0
   const matched = named && index % 5 !== 0
-  const domain = !named ? null : matched ? ['chatgpt.com', 'claude.ai', 'copilot.microsoft.com'][index % 3] : 'research.example.test'
+  // Keep the Perplexity walkthrough DNS-only. Older connections predate the two newest services.
+  const service = protocol === 'DNS' ? catalog[6] : index < 28 ? catalog[index % 3] : catalog[2]
+  const domain = !named ? null : matched ? service.domains[0] : 'research.example.test'
   return {
     event_id: `demo-network-${index + 1}`, timestamp: ago(index < 28 ? .25 + index / 2 : 36 + (index - 28) * 14),
     protocol, domain, sni: ['TLS', 'QUIC'].includes(protocol) ? domain : null, url_host: protocol === 'HTTP' ? domain : null,
     src_ip: index % 2 ? '2001:db8:1::25' : '192.0.2.25', dst_ip: index % 2 ? '2001:db8:2::10' : '198.51.100.10',
     dst_port: protocol === 'DNS' ? 53 : protocol === 'HTTP' ? 80 : 443,
     collector_id: index % 2 ? 'demo-lab-02' : 'demo-edge-01', parser_version: 'demo-metadata-1', matched,
-    catalog_match_id: matched ? `catalog-${index % 3 + 1}` : null,
-    match_field: matched ? 'domain' : null, match_confidence: matched ? .8 : null,
+    catalog_match_id: matched ? service.catalog_item_id : null,
+    match_field: matched ? 'domain' : null, match_confidence: matched ? (protocol === 'DNS' ? .6 : .65) : null,
   }
 })
+
+function seedDetections(): Detection[] {
+  return seeds.map(({ name, type, classification, risk, confidence, users, events, source, field, sample, daysAgo }, index) => {
+    const id = catalog[index].catalog_item_id
+    const first = ago(24 * daysAgo)
+    const last = ago(index / 8)
+    const port = catalog[index].local_ports[0]
+    const samples = [
+      { field, value: sample, observed_at: last },
+      ...(port ? [{ field: 'local_port', value: String(port), observed_at: last }] : []),
+    ]
+    const observations = networkEvents.filter(event => event.catalog_match_id === id)
+    const network = observations.length ? {
+      first_seen: observations[observations.length - 1].timestamp, last_seen: observations[0].timestamp,
+      event_count: observations.length, matched_field: 'domain', confidence_base: observations[0].match_confidence,
+      protocol_counts: Object.fromEntries(NETWORK_PROTOCOLS.map(protocol => [protocol, observations.filter(row => row.protocol === protocol).length])),
+      network_observations: observations.slice(0, 10),
+    } : null
+    return {
+      detection_id: `demo-${index + 1}`, entity_name: name, entity_type: type, entity_category: catalog[index].category, catalog_item_id: id,
+      classification, shadow_ai_status: classification === 'unsanctioned' ? 'shadow_ai' : 'known', confidence_score: confidence,
+      governance_status: demoApproval(id), risk_calculated_at: last, risk_score_stale: false,
+      confidence_level: confidence >= .9 ? 'very_high' : 'high', risk_score: risk, risk_level: risk >= 86 ? 'critical' : risk >= 71 ? 'high' : risk >= 51 ? 'medium' : risk >= 26 ? 'low' : 'info',
+      first_seen_at: first, last_seen_at: last, impacted_users_count: users, impacted_devices_count: Math.max(1, users - 1),
+      total_events_count: events + observations.length, source_types: network ? [source, 'network'] : [source],
+      primary_evidence: sample, evidence_bundle: {
+        [source]: { first_seen: first, last_seen: last, matched_field: field, event_count: events, confidence_base: confidence,
+          sample_values: samples.map(entry => entry.value), sample_observations: samples },
+        ...(network && { network }),
+        _users: Array.from({ length: Math.min(users, 4) }, (_, i) => `demo-team-${i + 1}@example.test`),
+        ...(type === 'oauth_app' ? { _oauth_scopes: ['Calendars.Read', 'Mail.Read'] } : {}),
+        confidence_factors: [{ factor: 'catalog_match', value: confidence, description: 'Catalog identifier match (synthetic)' }],
+        risk_factors: type === 'oauth_app' ? [
+          { factor: 'review_score', value: risk - 15, description: 'Illustrative review-priority score' },
+          { factor: 'oauth_sensitive_scopes', value: 15, description: 'Sensitive OAuth permissions (synthetic)' },
+        ] : [{ factor: 'review_score', value: risk, description: 'Illustrative review-priority score' }],
+      }, reasoning_summary: 'Synthetic evidence matched a catalog identifier. A match establishes an observed signal; it does not establish prompt content or data disclosure.',
+      analyst_status: index < 2 || index === 3 || index === 5 ? 'new' : 'classified', analyst_notes: null, reviewed_at: null,
+      recommended_action: 'Review evidence and organizational approval.', created_at: first, updated_at: last,
+    }
+  })
+}
+let detections = seedDetections()
+const audit: Array<Record<string, unknown>> = []
+export function resetDemo() { resetPolicies(); detections = seedDetections(); audit.length = 0 }
 
 // Extension inventory: fictional hosts, opaque user aliases (as a pseudonymised deployment would show) and illustrative versions.
 const DEMO_HOSTS = ['demo-host-01', 'demo-host-02', 'demo-host-03']
@@ -231,7 +278,26 @@ export function demoRequest(method: string, input: string, body: Record<string, 
   }
   if (path === '/dashboard/top-tools') return detectionScope(false).sort((a, b) => b.total_events_count - a.total_events_count).slice(0, Number(params.get('limit') || 10)).map(d => ({ name: d.entity_name, entity_type: d.entity_type, classification: d.classification, events_count: d.total_events_count, users_count: d.impacted_users_count, risk_score: d.risk_score }))
   if (path === '/dashboard/source-health') return [...['proxy', 'dns', 'endpoint', 'browser', 'oauth', 'instrumented', 'directory'].map((source, i) => ({ source_type: source, status: i === 3 || i === 6 ? 'inactive' : 'active', last_event: i === 6 ? null : ago(i === 3 ? 8 : .08), events_per_minute: i === 6 ? 0 : [3.2, 1.8, .5, 0, .2, .4][i], events_1h: i === 6 ? 0 : [192, 108, 30, 0, 12, 24][i], window_hours: 1 })), { source_type: 'network', status: 'active', last_event: networkEvents[0].timestamp, events_per_minute: 2 / 60, events_1h: 2, window_hours: 1 }]
-  if (path === '/dashboard/evidence') return { window_days: 30, window_start: ago(720), window_end: ago(0), total_events: 1777 + networkEvents.length, by_category: [{ category: 'network', events: 1518 + networkEvents.length }, { category: 'endpoint', events: 89 }, { category: 'oauth', events: 42 }, { category: 'instrumented', events: 128 }], by_source: ['proxy', 'dns', 'endpoint', 'browser', 'oauth', 'instrumented', 'network'].map(source => ({ source_type: source, evidence_type: source, events: source === 'network' ? networkEvents.length : detections.filter(d => d.source_types.includes(source)).reduce((sum, d) => sum + d.total_events_count, 0) })), models: [{ provider: 'openai', model: 'gpt-4.1-mini', model_provenance: 'instrumented', events: 128 }], measurement: { model_known_events: 128, tokens_reported_events: 128, cost_reported_events: 0, input_tokens: 341200, output_tokens: 98400, cost_usd: null }, unique_users: 31, unique_devices: 27 }
+  if (path === '/dashboard/evidence') {
+    // Network samples in a discovery are references to the imported observations.
+    // Count each stream once, including unmatched sensor events.
+    const counts = { proxy: 0, dns: 0, endpoint: 0, browser: 0, oauth: 0, instrumented: 0, network: networkEvents.length }
+    for (const { source, events } of seeds) counts[source] += events
+    return {
+      window_days: 30, window_start: ago(720), window_end: ago(0),
+      total_events: Object.values(counts).reduce((sum, n) => sum + n, 0),
+      by_category: [
+        { category: 'network', events: counts.proxy + counts.dns + counts.network },
+        { category: 'endpoint', events: counts.endpoint + counts.browser },
+        { category: 'oauth', events: counts.oauth }, { category: 'instrumented', events: counts.instrumented },
+      ],
+      by_source: Object.entries(counts).map(([source, events]) => ({ source_type: source, evidence_type: source, events })),
+      models: [{ provider: 'openai', model: 'gpt-4.1-mini', model_provenance: 'instrumented', events: counts.instrumented }],
+      measurement: { model_known_events: counts.instrumented, tokens_reported_events: counts.instrumented, cost_reported_events: 0,
+        input_tokens: 341200, output_tokens: 98400, cost_usd: null },
+      unique_users: 31, unique_devices: 27,
+    }
+  }
   if (path === '/network/overview') {
     const events = networkInWindow(params)
     return {
@@ -315,7 +381,16 @@ export function demoRequest(method: string, input: string, body: Record<string, 
     const exportedAt = new Date().toISOString()
     audit.unshift({ audit_id: String(audit.length + 1), timestamp: exportedAt, username: 'Demo reviewer', action: 'export_detections', resource_type: null, resource_id: null, ip_address: null, details: { format, count: items.length, filters } })
     if (format === 'json') return { warning: ANTI_HR_NOTICE, exported_at: exportedAt, count: items.length, detections: items.map(withVersionEvidence) }
-    const rows = [['entity_name', 'entity_type', 'classification', 'risk_score', 'impacted_users', 'last_seen'], ...items.map(d => [d.entity_name, d.entity_type, d.classification, d.risk_score, d.impacted_users_count, d.last_seen_at])]
+    const rows = [
+      ['entity_name', 'entity_type', 'category', 'classification', 'confidence_score', 'confidence_level',
+        'risk_score', 'risk_level', 'risk_score_stale', 'governance_status', 'impacted_users', 'first_seen',
+        'last_seen', 'analyst_status', 'sources', 'reasoning', 'risk_calculated_at'],
+      ...items.map(d => [
+        d.entity_name, d.entity_type, d.entity_category, d.classification, d.confidence_score, d.confidence_level,
+        d.risk_score, d.risk_level, d.risk_score_stale ? 'True' : 'False', d.governance_status, d.impacted_users_count,
+        d.first_seen_at, d.last_seen_at, d.analyst_status, d.source_types.join(';'), d.reasoning_summary, d.risk_calculated_at,
+      ]),
+    ]
     return `# WARNING: Synthetic demo export. ${ANTI_HR_NOTICE}\n` + rows.map(row => row.map(csvCell).join(',')).join('\r\n')
   }
   if (path.startsWith('/detections/')) {
@@ -323,10 +398,22 @@ export function demoRequest(method: string, input: string, body: Record<string, 
     if (!found) throw new Error('Demo detection not found')
     if (path.endsWith('/timeline')) return demoTimeline(found)
     if (method === 'patch') {
-      const { analyst_status, ...changes } = body
+      const { analyst_status, analyst_notes, classification, recommended_action } = body
       const reviewedAt = new Date().toISOString()
-      Object.assign(found, changes, { updated_at: reviewedAt, reviewed_at: reviewedAt })
-      if (typeof changes.classification === 'string') found.governance_status = 'none'
+      found.updated_at = reviewedAt
+      found.reviewed_at = reviewedAt
+      if (typeof classification === 'string') {
+        // The demo cannot recompute the risk engine's score after reclassification.
+        if (found.classification !== classification) found.risk_score_stale = true
+        found.classification = classification
+        found.governance_status = 'none'
+      }
+      if (typeof analyst_notes === 'string') {
+        const stamp = reviewedAt.slice(0, 16).replace('T', ' ')
+        const line = `[${stamp}] Demo reviewer: ${analyst_notes}`
+        found.analyst_notes = [found.analyst_notes, line].filter(Boolean).join('\n')
+      }
+      if (typeof recommended_action === 'string') found.recommended_action = recommended_action
       if (typeof analyst_status === 'string') {
         found.analyst_status = analyst_status
         if (analyst_status === 'false_positive') found.shadow_ai_status = 'false_positive'
@@ -337,9 +424,11 @@ export function demoRequest(method: string, input: string, body: Record<string, 
     return withVersionEvidence({ ...found })
   }
   if (path === '/catalog') {
+    const ids = new Set(params.getAll('ids'))
     const search = params.get('search')?.toLowerCase()
     const category = params.get('category')
     const rows = catalog.filter(item => (!search || item.canonical_name.toLowerCase().includes(search))
+      && (!ids.size || ids.has(item.catalog_item_id))
       && (!category || item.category === category) && item.status === (params.get('status') ?? 'active'))
     rows.sort((a, b) => a.canonical_name.localeCompare(b.canonical_name, 'en') || a.catalog_item_id.localeCompare(b.catalog_item_id))
     headers?.set('x-total-count', String(rows.length))
