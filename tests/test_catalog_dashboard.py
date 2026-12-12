@@ -291,34 +291,56 @@ async def test_export_applies_every_discovery_filter():
         )
 
 
-@pytest.mark.parametrize(("events", "known", "reads"), [(0, 0, 1), (2, 0, 3), (2, 1, 4)])
-async def test_evidence_skips_empty_window_and_unreported_model_scans(monkeypatch, events, known, reads):
+@pytest.mark.parametrize(("events", "known"), [(0, 0), (3, 0), (3, 2)])
+async def test_evidence_uses_one_snapshot_and_precise_utc_bounds(monkeypatch, events, known):
     from shadai.api.dashboard import get_evidence
 
     statements = []
 
-    def execute(sql, params):
-        statements.append(sql)
-        if "sumOrNull" in sql:
-            return [(events, 0, 0, known, 0, 0, None, None, None)]
-        if "GROUP BY source_type" in sql:
-            return [("dns", "observation", events)]
-        if "GROUP BY catalog_match_id" in sql:
-            return [("missing", events)]
-        assert "GROUP BY provider" in sql and known
-        return [("vendor", "example", "instrumented", known)]
+    def execute(sql, params, *, settings):
+        statements.append((sql, params, settings))
+        sources = [(("proxy", "observation"), events)] if events else []
+        items = [("a", 1), ("b", 1), ("missing", 1)] if events else []
+        models = [(("vendor", "example", "reported"), known)] if known else []
+        return [(events, 0, 0, known, 0, 0, None, None, None, sources, items, models)]
 
     monkeypatch.setattr("shadai.api.dashboard.get_clickhouse", lambda: SimpleNamespace(execute=execute))
     monkeypatch.setattr("shadai.api.dashboard.get_config", lambda: SimpleNamespace(tenant_id="test"))
     session = AsyncMock()
-    session.execute.return_value = SimpleNamespace(all=lambda: [])
+    session.execute.return_value = SimpleNamespace(all=lambda: [("a", "assistant"), ("b", "assistant")])
     result = await get_evidence(30, None, session)
-    assert len(statements) == reads
+    ((sql, params, settings),) = statements
+    assert sql.count("FROM events") == sql.count("LIMIT 1 BY event_id") == 1
+    assert "tenant_id = %(tenant)s" in sql and params["tenant"] == "test"
+    for bound in ("start", "end"):
+        assert f"toDateTime64(%({bound})s, 6, 'UTC')" in sql
+        stamp = datetime.fromisoformat(result[f"window_{bound}"])
+        assert params[bound] == stamp.strftime("%Y-%m-%d %H:%M:%S.%f")
+    assert settings["max_memory_usage"] > 0 and settings["max_execution_time"] > 0
+    assert settings["timeout_overflow_mode"] == settings["result_overflow_mode"] == "throw"
     assert session.execute.await_count == int(events > 0)
-    assert sum(row["events"] for row in result["by_source"]) == events
-    assert sum(row["events"] for row in result["by_category"]) == events
+    assert sum(row["events"] for row in result["by_source"]) == result["total_events"] == events
+    expected = [{"category": "assistant", "events": 2}, {"category": "unmatched", "events": 1}]
+    assert result["by_category"] == (expected if events else [])
     assert sum(row["events"] for row in result["models"]) == known
-    assert result["measurement"]["cost_usd"] is None
+    assert result["measurement"] == {
+        "model_known_events": known, "tokens_reported_events": 0, "cost_reported_events": 0,
+        "input_tokens": None, "output_tokens": None, "cost_usd": None,
+    }
+
+
+async def test_evidence_store_failure_is_not_an_empty_report(monkeypatch):
+    from shadai.api.dashboard import get_evidence
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("private query details")
+
+    monkeypatch.setattr("shadai.api.dashboard.get_clickhouse", lambda: SimpleNamespace(execute=unavailable))
+    session = AsyncMock()
+    with pytest.raises(HTTPException) as error:
+        await get_evidence(30, None, session)
+    assert error.value.status_code == 503 and "private" not in error.value.detail
+    session.execute.assert_not_awaited()
 
 
 async def test_empty_dashboard_counters_share_one_statement(evidence_sessions):
