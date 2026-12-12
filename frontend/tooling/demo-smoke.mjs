@@ -90,7 +90,7 @@ async function exercise(browser, origin, [locale, title, confidence], width) {
   await tls.click()
   await expect(observations.getByRole('rowheader')).toHaveCount(5)
 
-  for (const [path, tool] of [['local-ai', 'Ollama'], ['oauth-apps', 'Otter.ai']]) {
+  for (const [path, tool] of [['local-ai', 'Ollama'], ['oauth-apps', 'Otter.ai'], ['extensions', 'Sider']]) {
     if (width === 360) await page.locator('button[aria-controls="app-navigation"]').click()
     await page.getByRole('navigation').locator(`a[href="/${path}"]`).click()
     await expect(main.getByRole('link', { name: tool, exact: true })).toBeVisible()

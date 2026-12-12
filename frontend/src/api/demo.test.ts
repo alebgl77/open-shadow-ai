@@ -95,6 +95,10 @@ describe('explicit synthetic workspace', ()=>{
     const { items } = demoRequest('get', '/detections') as DetectionListResponse
     const unmatched = demoRequest('get', '/network/events?hours=168&catalog_match_id=') as NetworkEvents
     expect(items.reduce((sum, item) => sum + item.total_events_count, unmatched.total)).toBe(evidence.total_events)
+    expect(evidence.by_category).toContainEqual({ category: 'unmatched', events: unmatched.total })
+    expect(evidence.by_category).toContainEqual({ category: 'local_runtime', events: 23 })
+    expect(evidence.by_source).toContainEqual({ source_type: 'instrumented', evidence_type: 'usage', events: 128 })
+    expect(evidence.by_source).toContainEqual({ source_type: 'network', evidence_type: 'observation', events: 36 })
     for (const breakdown of [evidence.by_source, evidence.by_category]) {
       expect(breakdown.reduce((sum, row) => sum + row.events, 0)).toBe(evidence.total_events)
     }

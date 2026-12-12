@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { ChevronDown, ChevronUp, Download, Info, Puzzle, Shield } from 'lucide-react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ANTI_HR_NOTICE, listDetections, type DetectionListResponse } from '@/api/detections'
 import {
   CATALOG_MATCHES, ENABLED_STATES, INSTALL_SOURCES, INVENTORY_NOTICE, INVENTORY_SORT_COLUMNS, INVENTORY_WINDOWS, SORT_ORDERS,
@@ -18,6 +18,8 @@ import InstallSourceBadge from '@/components/badges/InstallSourceBadge'
 import EmptyState from '@/components/ui/EmptyState'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { CardsSkeleton, TableSkeleton } from '@/components/ui/LoadingSkeleton'
+import ResponsiveTable, { ResponsiveRow } from '@/components/ui/ResponsiveTable'
+import { observedValues } from '@/lib/evidence'
 import { downloadCsv } from '@/lib/export'
 import { useSessionExport } from '@/lib/useSessionExport'
 import { useAuthStore } from '@/stores/auth'
@@ -60,24 +62,28 @@ export default function Extensions() {
   const view = oneOf(VIEWS, params.get('view')) || 'matches'
   const matches = useQuery({
     queryKey: ['detections', 'extensions'],
-    queryFn: () => listDetections({ entity_type: 'browser_extension', page_size: 100, sort_by: 'risk_score', sort_order: 'desc' }),
+    queryFn: ({ signal }) => listDetections({ entity_type: 'browser_extension', page_size: 100, sort_by: 'risk_score', sort_order: 'desc' }, signal),
     enabled: view === 'matches',
   })
+  const results = matches.isSuccess && !matches.isRefetching ? matches.data : undefined
   const labels: Record<View, string> = { matches: tr("Catalog matches"), inventory: tr("Inventory"), changes: tr("Version changes") }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Puzzle className="w-6 h-6 text-accent" />
-          <h1 className="text-2xl font-bold tracking-tight">{tr("AI Browser Extensions")}</h1>
+          <h1 id="extensions-title" className="page-heading">{tr("AI Browser Extensions")}</h1>
         </div>
-        {view === 'matches' && <span className="text-sm text-slate-400">{tr(matches.data?.total === 1 ? '{count} extension' : '{count} extensions', { count: formatNumber(matches.data?.total ?? 0) })}</span>}
+        {view === 'matches' && <span role="status" className="text-sm text-slate-400">
+          {results ? tr(results.total === 1 ? '{count} extension' : '{count} extensions', { count: formatNumber(results.total) })
+            : matches.isRefetching ? tr('Updating results…') : matches.isPending && tr('Loading results…')}
+        </span>}
       </div>
       <div className="flex flex-wrap gap-2" role="tablist" aria-label={tr("Extension views")}>
         {VIEWS.map(name => <button role="tab" aria-selected={view === name} className={view === name ? 'primary-button' : 'secondary-button'} key={name} onClick={() => setParams(new URLSearchParams({ view: name }))}>{labels[name]}</button>)}
       </div>
-      {view === 'matches' ? <MatchesView data={matches.data} isLoading={matches.isLoading} isError={matches.isError} refetch={() => void matches.refetch()} /> : view === 'inventory' ? <InventoryView /> : <ChangesView />}
+      {view === 'matches' ? <MatchesView data={results} isLoading={matches.isPending || matches.isRefetching} isError={matches.isError && !matches.isRefetching} refetch={() => void matches.refetch()} /> : view === 'inventory' ? <InventoryView /> : <ChangesView />}
     </div>
   )
 }
@@ -85,11 +91,11 @@ export default function Extensions() {
 function MatchesView({ data, isLoading, isError, refetch }: { data?: DetectionListResponse; isLoading: boolean; isError: boolean; refetch: () => void }) {
   const { tr, formatNumber } = useI18n()
 
-  const navigate = useNavigate()
+  const columns = ['Extension', 'Extension ID', 'Devices', 'Classification', 'Risk', 'Status'] as const
   const items = data?.items || []
   return <>
     <p className="text-xs text-slate-400">{tr("Showing up to 100 extensions.")} <Link to="/discoveries?entity_type=browser_extension" className="text-accent">{tr("Open the complete paginated list")}</Link>{tr(". Installation does not establish active use.")}</p>{isLoading && <TableSkeleton rows={8} columns={6} />}
-    {isError && <ErrorAlert onRetry={refetch} />}
+    {isError && <div role="alert"><ErrorAlert onRetry={refetch} /></div>}
 
     {!isLoading && !isError && items.length === 0 && (
       <EmptyState
@@ -99,42 +105,28 @@ function MatchesView({ data, isLoading, isError, refetch }: { data?: DetectionLi
       />
     )}
 
-    {!isLoading && items.length > 0 && (
-      <div className="bg-surface-800 border border-surface-600/30 rounded-xl overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-surface-600/30 text-left text-xs text-slate-500 uppercase tracking-wider">
-              <th className="px-4 py-3 font-medium">{tr("Extension")}</th>
-              <th className="px-4 py-3 font-medium">{tr("Extension ID")}</th>
-              <th className="px-4 py-3 font-medium">{tr("Devices")}</th>
-              <th className="px-4 py-3 font-medium">{tr("Classification")}</th>
-              <th className="px-4 py-3 font-medium">{tr("Risk")}</th>
-              <th className="px-4 py-3 font-medium">{tr("Status")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((d) => {
-              const browserEvidence = (d.evidence_bundle as Record<string, any>)?.browser
-              return (
-                <tr
-                  key={d.detection_id}
-                  className="data-row cursor-pointer"
-                  onClick={() => navigate(`/discoveries/${d.detection_id}`)}
-                >
-                  <td className="px-4 py-3 font-medium text-slate-200"><button className="font-medium text-left hover:text-accent">{d.entity_name}</button></td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-500 max-w-[200px] truncate">
-                    {browserEvidence?.sample_values?.[0] || d.catalog_item_id || '—'}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-400">{formatNumber(d.impacted_devices_count)}</td>
-                  <td className="px-4 py-3"><ClassificationBadge classification={d.classification} /></td>
-                  <td className="px-4 py-3"><RiskBadge stale={d.risk_score_stale} level={d.risk_level} /></td>
-                  <td className="px-4 py-3"><StatusBadge status={d.analyst_status} /></td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+    {items.length > 0 && (
+      <ResponsiveTable labelledBy="extensions-title" columns={columns}>
+        {items.map(item => {
+          const ids = observedValues(item.evidence_bundle?.browser, 'extension_id')
+          return (
+            <ResponsiveRow key={item.detection_id}>
+              <th role="rowheader" scope="row" className="text-left font-medium md:max-w-52">
+                <Link className="inline-flex min-h-9 items-center text-sm text-accent underline underline-offset-4"
+                  to={`/discoveries/${item.detection_id}`}>{item.entity_name}</Link>
+              </th>
+              <td role="cell" className="md:max-w-52">
+                <span aria-hidden="true" className="block text-slate-400 md:hidden">{tr('Extension ID')}</span>
+                {ids.length ? ids.map(id => <code className="block" key={id}>{id}</code>) : tr('Not reported')}
+              </td>
+              <td role="cell" className="tabular-nums"><span aria-hidden="true" className="md:hidden">{tr('Devices')} · </span>{formatNumber(item.impacted_devices_count)}</td>
+              <td role="cell"><span aria-hidden="true" className="md:hidden">{tr('Classification')} · </span><ClassificationBadge classification={item.classification} /></td>
+              <td role="cell"><span aria-hidden="true" className="md:hidden">{tr('Risk')} · </span><RiskBadge stale={item.risk_score_stale} level={item.risk_level} /></td>
+              <td role="cell"><span aria-hidden="true" className="md:hidden">{tr('Status')} · </span><StatusBadge status={item.analyst_status} /></td>
+            </ResponsiveRow>
+          )
+        })}
+      </ResponsiveTable>
     )}
   </>
 }

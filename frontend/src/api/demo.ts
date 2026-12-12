@@ -283,15 +283,23 @@ export function demoRequest(method: string, input: string, body: Record<string, 
     // Count each stream once, including unmatched sensor events.
     const counts = { proxy: 0, dns: 0, endpoint: 0, browser: 0, oauth: 0, instrumented: 0, network: networkEvents.length }
     for (const { source, events } of seeds) counts[source] += events
+    const categories = new Map<string, number>()
+    for (const item of detections) {
+      const category = item.entity_category ?? 'unmatched'
+      categories.set(category, (categories.get(category) ?? 0) + item.total_events_count)
+    }
+    categories.set('unmatched', networkEvents.filter(event => !event.matched).length)
+    const evidenceTypes = {
+      proxy: 'observation', dns: 'observation', network: 'observation', instrumented: 'usage',
+      endpoint: 'inventory', browser: 'inventory', oauth: 'inventory',
+    } as const
     return {
       window_days: 30, window_start: ago(720), window_end: ago(0),
       total_events: Object.values(counts).reduce((sum, n) => sum + n, 0),
-      by_category: [
-        { category: 'network', events: counts.proxy + counts.dns + counts.network },
-        { category: 'endpoint', events: counts.endpoint + counts.browser },
-        { category: 'oauth', events: counts.oauth }, { category: 'instrumented', events: counts.instrumented },
-      ],
-      by_source: Object.entries(counts).map(([source, events]) => ({ source_type: source, evidence_type: source, events })),
+      by_category: Array.from(categories, ([category, events]) => ({ category, events })),
+      by_source: (Object.keys(counts) as (keyof typeof counts)[]).map(source => ({
+        source_type: source, evidence_type: evidenceTypes[source], events: counts[source],
+      })),
       models: [{ provider: 'openai', model: 'gpt-4.1-mini', model_provenance: 'instrumented', events: counts.instrumented }],
       measurement: { model_known_events: counts.instrumented, tokens_reported_events: counts.instrumented, cost_reported_events: 0,
         input_tokens: 341200, output_tokens: 98400, cost_usd: null },

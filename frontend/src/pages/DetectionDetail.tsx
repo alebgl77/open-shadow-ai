@@ -1,3 +1,4 @@
+import { observedValues } from '@/lib/evidence'
 import { useI18n } from '@/i18n'
 import { useState } from 'react'
 import { useLocation, useParams, Link } from 'react-router-dom'
@@ -77,11 +78,7 @@ function BrowserVersionEvidence({ data }: { data: Record<string, unknown> }) {
       .sort(([left, a], [right, b]) => b - a || left.localeCompare(right)).slice(0, 10) : []
   // The bundle keeps changes oldest first; the newest is listed first.
   const changes = Array.isArray(data.version_changes) ? data.version_changes.filter(isVersionChange).slice(-10).reverse() : []
-  const samples = Array.isArray(data.sample_observations) ? data.sample_observations as unknown[] : []
-  const ids = [...new Set(samples.flatMap(sample => {
-    const value = sample && typeof sample === 'object' ? sample as Record<string, unknown> : {}
-    return value.field === 'extension_id' && typeof value.value === 'string' ? [value.value] : []
-  }))]
+  const ids = observedValues(data, 'extension_id')
   const changesView = `/extensions?${new URLSearchParams({ view: 'changes', ...(ids.length === 1 ? { extension_id: ids[0] } : {}) })}`
   return <section aria-label={tr("Extension versions")} className="space-y-3 border-t border-surface-600/30 pt-3 mt-3">
     <p className="font-sans text-slate-400 leading-relaxed">{tr("Hosts by last reported version within the identity window. A version update adds no detection confidence.")}</p>

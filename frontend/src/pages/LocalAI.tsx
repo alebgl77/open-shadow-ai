@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Cpu } from 'lucide-react'
+import { observedValues } from '@/lib/evidence'
 import { useI18n } from '@/i18n'
 import { listDetections, type Detection } from '@/api/detections'
 import RiskBadge from '@/components/badges/RiskBadge'
@@ -23,13 +24,10 @@ function useLocalDetections(entity_type: 'local_runtime' | 'local_container') {
 
 // Numeric process names and container tags are not port observations.
 function observedPorts(endpoint: unknown) {
-  if (!endpoint || typeof endpoint !== 'object' || !('sample_observations' in endpoint)) return []
-  const samples = endpoint.sample_observations
-  if (!Array.isArray(samples)) return []
   const ports = new Set<number>()
-  for (const sample of samples) {
-    if (sample?.field !== 'local_port' || typeof sample.value !== 'string' || !/^\d{1,5}$/.test(sample.value)) continue
-    const port = Number(sample.value)
+  for (const value of observedValues(endpoint, 'local_port')) {
+    if (!/^\d{1,5}$/.test(value)) continue
+    const port = Number(value)
     if (port > 0 && port <= 65535) ports.add(port)
   }
   return [...ports]
