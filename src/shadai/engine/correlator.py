@@ -275,7 +275,7 @@ class Correlator:
                     GovernanceORM.target_type == "catalog_item",
                     GovernanceORM.target_id == catalog_item.catalog_item_id,
                 )
-                .order_by(GovernanceORM.updated_at.desc())
+                .order_by(*GovernanceORM.latest_first())
                 .limit(1)
             )
             governance = gov_result.scalar_one_or_none()

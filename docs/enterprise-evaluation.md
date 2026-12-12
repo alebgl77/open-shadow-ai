@@ -10,7 +10,7 @@ Open Shadow AI helps IT and security teams discover AI signals across selected s
 | What did we observe? | In **Discoveries**, inspect the source, sample, timestamps and reasoning for a match. | A DNS lookup can come from prefetching. Endpoint evidence establishes reported presence. Neither establishes a completed AI request or data disclosure. Model, token and cost evidence depend on instrumentation. |
 | Who reviewed it, and what happens next? | Analyst review status and notes, organizational policies with an owner, scoped exports and audit entries. | A risk score prioritizes review. A policy label records intent. Apply blocking, prompt DLP and incident response through the systems responsible for those controls. |
 
-In the demo, compare the **Perplexity** DNS observation with the **Ollama** endpoint signal. Inspect the **Microsoft Copilot** approval example (target `catalog-3`) in **Governance**. Record one source limitation, one evidence-supported conclusion and one open question. Demo findings and decisions are synthetic.
+In the demo, compare the **Perplexity** DNS observation with the **Ollama** endpoint signal. In **Policies**, compare the current **Microsoft Copilot** approval (`catalog-3`) with the expired Ollama pilot (`catalog-5`). Filter to expired approvals and follow the target to Discoveries. Verify the catalog ID in the detail view. Look up the corresponding tool by name in **AI catalog** to inspect identifiers independently of observations. Record one source limitation, one evidence-supported conclusion and one open question. Demo findings and decisions are synthetic.
 
 ## Read the dashboard scopes
 

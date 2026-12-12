@@ -5,9 +5,47 @@ import { useAuthStore } from '@/stores/auth'
 import client from './client'
 import { listDetections, type Detection, type DetectionListResponse } from './detections'
 import { csvCell } from '@/lib/export'
+import type { Governance } from '@/types'
+import { listCatalogPage } from './catalog'
 
 describe('explicit synthetic workspace', ()=>{
   beforeEach(()=>{ resetDemo(); useAuthStore.getState().logout() })
+  it('paginates the synthetic catalog after filtering and reports the full matching count', async () => {
+    useAuthStore.getState().enterDemo()
+    const page = await listCatalogPage({ category: 'saas_app', page: 2, page_size: 2 })
+    expect(page.total).toBe(4)
+    expect(page.items.map(row => row.canonical_name)).toEqual(['Microsoft Copilot', 'Perplexity'])
+    expect(await listCatalogPage({ search: 'absent' })).toEqual({ items: [], total: 0 })
+  })
+  it('keeps expired catalog approvals ahead of older approvals and resets new policies', () => {
+    const list = () => demoRequest('get', '/governance?target_type=catalog_item') as Governance[]
+    const original = list()
+    expect(original.filter(p => p.target_id === 'catalog-5')).toMatchObject([
+      { approval_status: 'expired', is_latest_for_target: true },
+      { approval_status: 'active', is_latest_for_target: false },
+    ])
+    expect(demoRequest('get', '/governance?target_type=group')).toEqual([])
+    const newPolicy = demoRequest('post', '/governance', {
+      target_type: 'catalog_item', target_id: 'catalog-5', org_classification: 'tolerated',
+    }) as Governance
+    expect(newPolicy).toMatchObject({
+      owner: null, approved_by: null, justification: null, enforcement_mode: 'monitor', is_latest_for_target: null,
+    })
+    expect(list().filter(p => p.target_id === 'catalog-5' && p.is_latest_for_target))
+      .toMatchObject([{ governance_id: newPolicy.governance_id }])
+    expect(demoRequest('get', '/detections/demo-5')).toMatchObject({
+      governance_status: 'active', classification: 'tolerated', risk_score_stale: true,
+    })
+    resetDemo()
+    expect(list().map(p => p.governance_id)).toEqual(original.map(p => p.governance_id))
+    expect(demoRequest('get', '/detections/demo-5')).toMatchObject({ governance_status: 'expired', classification: 'unknown' })
+  })
+  it('finds catalog targets by ID under the same search scope in discoveries and JSON exports', () => {
+    const target = { entity_name: 'Ollama', governance_status: 'expired' }
+    expect(demoRequest('get', '/detections?search=CATALOG-5')).toMatchObject({ total: 1, items: [target] })
+    expect(demoRequest('post', '/exports/detections?format=json&search=CATALOG-5'))
+      .toMatchObject({ count: 1, detections: [target] })
+  })
   it('provides internally consistent event aggregates and unknown cost', ()=>{
     const evidence = demoRequest('get','/dashboard/evidence') as {total_events:number; by_source:Array<{events:number}>; measurement:{cost_usd:number|null}}
     expect(evidence.by_source.reduce((sum,source)=>sum+source.events,0)).toBe(evidence.total_events)

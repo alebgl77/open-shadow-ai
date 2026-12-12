@@ -1,5 +1,13 @@
 // Authored UI messages. Keys retain the English source wording for traceability.
 export const en = {
+  "Search by target or owner": "Search by target or owner",
+  "Expired approvals to review ({count})": "Expired approvals to review ({count})",
+  "Only the latest policy for each catalog item is checked for review. Expiration never restores a previous approval.": "Only the latest policy for each catalog item is checked for review. Expiration never restores a previous approval.",
+  "Latest for target": "Latest for target",
+  "Superseded": "Superseded",
+  "Policy order unknown": "Policy order unknown",
+  "Catalog item": "Catalog item",
+  "Search discoveries for {target}": "Search discoveries for {target}",
   "{days} days": "{days} days",
   "Inspect daily discoveries (UTC)": "Inspect daily discoveries (UTC)",
   "First observations by UTC day. The first and last days are partial.": "First observations by UTC day. The first and last days are partial.",
@@ -870,6 +878,14 @@ export const en = {
 } as const
 export type MessageKey = keyof typeof en
 export const fr: Record<MessageKey, string> = {
+  "Search by target or owner": "Rechercher par cible ou responsable",
+  "Expired approvals to review ({count})": "Approbations expirées à revoir ({count})",
+  "Only the latest policy for each catalog item is checked for review. Expiration never restores a previous approval.": "Seule la dernière politique de chaque élément du catalogue est prise en compte pour la revue. Son expiration ne rétablit jamais une approbation antérieure.",
+  "Latest for target": "Dernière pour cette cible",
+  "Superseded": "Remplacée",
+  "Policy order unknown": "Ordre des politiques inconnu",
+  "Catalog item": "Élément du catalogue",
+  "Search discoveries for {target}": "Rechercher « {target} » dans les découvertes",
   "{days} days": "{days} jours",
   "Inspect daily discoveries (UTC)": "Explorer les découvertes par jour (UTC)",
   "First observations by UTC day. The first and last days are partial.": "Premières observations par jour UTC. Le premier et le dernier jour sont incomplets.",
@@ -1739,6 +1755,14 @@ export const fr: Record<MessageKey, string> = {
   "{browser} extension updated: {from} → {to}": "Extension {browser} mise à jour : {from} → {to}"
 }
 export const zhCN: Record<MessageKey, string> = {
+  "Search by target or owner": "搜索目标或负责人",
+  "Expired approvals to review ({count})": "待复查的过期审批（{count}）",
+  "Only the latest policy for each catalog item is checked for review. Expiration never restores a previous approval.": "仅检查每个目录条目的最新策略是否需要复查。审批过期后，之前的审批不会恢复生效。",
+  "Latest for target": "此目标的最新策略",
+  "Superseded": "已被取代",
+  "Policy order unknown": "策略顺序未知",
+  "Catalog item": "目录条目",
+  "Search discoveries for {target}": "在发现中搜索“{target}”",
   "{days} days": "{days} 天",
   "Inspect daily discoveries (UTC)": "查看每日发现（UTC）",
   "First observations by UTC day. The first and last days are partial.": "按 UTC 日统计首次观测。首日和末日仅覆盖部分时段。",

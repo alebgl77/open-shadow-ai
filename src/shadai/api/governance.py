@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shadai.database import get_postgres_session
@@ -30,8 +31,30 @@ async def list_governance(
     query = select(GovernanceORM)
     if target_type:
         query = query.where(GovernanceORM.target_type == target_type)
-    result = await session.execute(query.order_by(GovernanceORM.created_at.desc()))
-    return [GovernanceRead.model_validate(g) for g in result.scalars().all()]
+    result = await session.execute(query.order_by(*GovernanceORM.latest_first()))
+    seen: set[str] = set()
+    policies = []
+    for row in result.scalars():
+        policy = GovernanceRead.model_validate(row)
+        if policy.target_type == "catalog_item":
+            # Expiration does not revive an older approval.
+            policy.is_latest_for_target = policy.target_id not in seen
+            seen.add(policy.target_id)
+        policies.append(policy)
+    return policies
+
+
+async def _next_catalog_timestamp(session: AsyncSession, target_id: str) -> datetime:
+    """Call under the catalog lock. PostgreSQL now() predates any wait for that lock."""
+    result = await session.execute(
+        select(func.clock_timestamp(), func.max(GovernanceORM.updated_at)).where(
+            GovernanceORM.target_type == "catalog_item",
+            GovernanceORM.target_id == target_id,
+        )
+    )
+    now, latest = result.one()
+    # Keep the new decision first even on a clock tie or a backward adjustment.
+    return now if latest is None or now > latest else latest + timedelta(microseconds=1)
 
 
 # Also served without the trailing slash: a redirect breaks behind TLS-terminating proxies.
@@ -60,6 +83,8 @@ async def create_governance(
         approved_until=body.approved_until,
         created_by=admin.user_id,
     )
+    if gov.target_type == "catalog_item":
+        gov.created_at = gov.updated_at = await _next_catalog_timestamp(session, gov.target_id)
     session.add(gov)
     await session.flush()
 
@@ -99,11 +124,15 @@ async def update_governance(
         # The initial read may predate a writer that held this lock. Reload its
         # committed fields before applying a partial update or cascading policy.
         await session.refresh(gov)
-    for field, value in body.model_dump(exclude_none=True).items():
-        setattr(gov, field, value)
-
-    # Date changes can expire or reactivate approval without changing its label.
-    await _apply_policy_to_detections(session, gov)
+    # Replaying an unchanged historical policy must not overwrite the latest decision.
+    changes = {key: value for key, value in body.model_dump(exclude_none=True).items() if getattr(gov, key) != value}
+    if changes:
+        if gov.target_type == "catalog_item":
+            gov.updated_at = await _next_catalog_timestamp(session, gov.target_id)
+        for field, value in changes.items():
+            setattr(gov, field, value)
+        # Date changes can expire or reactivate approval without changing its label.
+        await _apply_policy_to_detections(session, gov)
 
     await log_audit(
         session,

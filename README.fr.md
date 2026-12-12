@@ -28,7 +28,7 @@ npm run demo
 
 1. Ouvrez `/demo` à l'adresse affichée par le serveur de développement. Dans le **Tableau de bord**, comparez les nouvelles découvertes sur 7, 30 et 90 jours. Déplacez le curseur pour examiner une date en UTC. Avant d’interpréter les totaux, vérifiez combien d’événements renseignent le modèle, les tokens ou le coût. Consultez **Sources et couverture** pour voir ce que chaque source permet d'établir.
 2. Dans **Découvertes**, comparez **Perplexity** (une résolution DNS) et **Ollama** (un signal remonté par un poste). Examinez la provenance et distinguez la présence d'un outil de son usage effectif.
-3. Passez une découverte synthétique en revue, puis ouvrez **Gouvernance** pour voir un exemple d'outil approuvé et son responsable. Le [guide d'évaluation DSI (en anglais)](docs/enterprise-evaluation.md) donne les critères pour décider de lancer un pilote.
+3. Ouvrez **Politiques**, puis **Approbations expirées à revoir**. Suivez `catalog-5` pour retrouver Ollama. Vérifiez l’identifiant dans la découverte et comparez l’autorisation expirée du pilote avec celle qu’elle a remplacée. Recherchez Ollama dans **Catalogue IA** pour voir comment l’outil est identifié. Le [guide d’évaluation DSI (en anglais)](docs/enterprise-evaluation.md) aide à préparer un pilote.
 
 ![Tableau de bord Open Shadow AI en français avec des données de démonstration synthétiques](docs/assets/dashboard-desktop.fr.webp)
 

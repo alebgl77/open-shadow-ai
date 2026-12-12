@@ -54,6 +54,7 @@ export interface Governance {
   approved_at: string | null
   approved_until: string | null
   approval_status?: 'active' | 'expired'
+  is_latest_for_target?: boolean | null
   created_by: string
   created_at: string
   updated_at: string

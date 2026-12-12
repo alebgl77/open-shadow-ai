@@ -2,7 +2,7 @@ import client from './client'
 import type { Governance } from '@/types'
 
 export const listGovernance = (targetType?: string) => {
-  const params = targetType ? `?target_type=${targetType}` : ''
+  const params = targetType ? `?${new URLSearchParams({ target_type: targetType })}` : ''
   return client.get<Governance[]>(`/governance${params}`).then(r => r.data)
 }
 

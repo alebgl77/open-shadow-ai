@@ -29,7 +29,7 @@ npm run demo
 
 1. Open `/demo` at the address printed by the development server. On the **Dashboard**, compare 7, 30 and 90 days of new discoveries. Move the slider to inspect a UTC date. Check how many events actually report a model, tokens or a cost before interpreting totals. Open **Sources & coverage** to see what each source can establish.
 2. In **Discoveries**, compare **Perplexity** (a DNS lookup) with **Ollama** (an endpoint signal). Inspect provenance and separate evidence of presence from evidence of actual use.
-3. Review a synthetic finding and open **Governance** to see an example of an approved tool and its owner. Use the [enterprise evaluation guide](docs/enterprise-evaluation.md) to turn the walkthrough into a pilot decision.
+3. Open **Policies** and select **Expired approvals to review**. Follow `catalog-5` to find Ollama. Check the catalog ID in the discovery and compare the expired pilot with the superseded approval. Look up Ollama in **AI catalog** to see how the tool is identified. Use the [enterprise evaluation guide](docs/enterprise-evaluation.md) to plan a pilot.
 
 ![Open Shadow AI investigation dashboard in English with synthetic demo data](docs/assets/dashboard-desktop.webp)
 

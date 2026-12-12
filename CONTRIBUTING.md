@@ -19,7 +19,7 @@ Python 3.12 and 3.13 are CI targets. The interface uses Node 22 in CI. The optio
 
 ## Browser checks
 
-From `frontend/`, run `npm test` and `npm run build`. Install the matching headless browser with `npx playwright install chromium --only-shell` (add `--with-deps` on a fresh Linux runner), then run `node tooling/demo-smoke.mjs`. An optional output directory argument saves screenshots of the synthetic workspace. The script starts a loopback-only preview and checks the dashboard and confidence filters at desktop and mobile widths in all three languages. It simulates a signed-out session and rejects unexpected API calls.
+From `frontend/`, run `npm test` and `npm run build`. Install the matching headless browser with `npx playwright install chromium --only-shell` (add `--with-deps` on a fresh Linux runner), then run `node tooling/demo-smoke.mjs`. An optional output directory argument saves screenshots of the synthetic workspace. The script starts a loopback-only preview and checks the dashboard, confidence filters, expired approvals and catalog search at desktop and mobile widths in all three languages. It follows a policy target back to Discoveries, simulates a signed-out session and rejects unexpected API calls.
 
 ## Collector changes
 
