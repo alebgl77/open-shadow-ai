@@ -74,5 +74,13 @@ def validate_receipt(receipt, *, subject, config, expected_source, expected_ci,
             return len(actual) == len(wanted) and all(exact(a, b) for a, b in zip(actual, wanted, strict=True))
         return actual == wanted
     if not exact(receipt, expected):
+        # Diagnose only a previous attempt of this same build. Never accept it for signing.
+        ci = receipt.get("ci")
+        previous = ci.get("run_attempt") if type(ci) is dict else None
+        if (type(previous) is str and re.fullmatch(r"[1-9]\d{0,19}", previous)
+                and int(previous) < int(expected_ci["run_attempt"])
+                and exact(receipt, {**expected, "ci": {**expected_ci, "run_attempt": previous}})):
+            raise ValueError("ClickHouse evidence is from an earlier attempt of this run. "
+                             "Choose Re-run all jobs to rebuild and sign in the same attempt.")
         raise ValueError("Declared principal CLI/source/subject/identity/cleanup receipt differs")
     return expected

@@ -458,6 +458,11 @@ def test_signing_manifest_requires_cli_receipt_and_native_job_identity(evidence,
     assert "clickhouse.principal-observation.json" in manifest["files"]
     assert len(manifest["files"]) == 6  # Native + metadata + native CLI + two controls + one declared query.
     assert manifest["verdict"] == "passed"
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    with pytest.raises(ValueError, match="earlier attempt of this run.*Re-run all jobs"):
+        evidence.run()
+    assert not path.exists()
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
     monkeypatch.setenv("GITHUB_RUN_ID", "1")
     with pytest.raises(ValueError):
         evidence.run()

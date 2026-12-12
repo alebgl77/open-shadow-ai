@@ -137,6 +137,25 @@ def test_every_native_observation_identity_and_cleanup_field_is_exact(section, k
         PRINCIPAL.validate_receipt(value, **arguments)
 
 
+@pytest.mark.parametrize("mutation", ["different-run", "future", "malformed", "bool", "cleanup"])
+def test_earlier_attempt_hint_requires_every_other_receipt_field_to_match(mutation):
+    arguments = inputs(capture())
+    value = copy.deepcopy(receipt(arguments))
+    arguments["expected_ci"]["run_attempt"] = "10"
+    if mutation == "different-run":
+        value["ci"]["run_id"] = "123"
+    elif mutation == "future":
+        value["ci"]["run_attempt"] = "11"
+    elif mutation == "malformed":
+        value["ci"]["run_attempt"] = "01"
+    elif mutation == "bool":
+        value["ci"]["run_attempt"] = True
+    else:
+        value["cleanup"]["absence_verified"] = False
+    with pytest.raises(ValueError, match="^Declared principal CLI/source/subject/identity/cleanup receipt differs$"):
+        PRINCIPAL.validate_receipt(value, **arguments)
+
+
 @pytest.mark.parametrize("mutation", ["extra", "nested-extra", "missing", "bool-schema", "bool-exit", "bool-bytes"])
 def test_receipt_schema_refuses_extra_fields_missing_fields_and_bool_integer_aliases(mutation):
     arguments = inputs(capture())
