@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 import redis.asyncio as aioredis
 import structlog
 from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from shadai.api.ingestion import SOURCE_TYPES
@@ -55,7 +56,14 @@ class EventProcessor:
                     text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
                     {"key": "event:" + str(event.event_id)},
                 )
-                if await session.get(IngestReceiptORM, event.event_id):
+                # Claim the ID in one statement. The claim stays private until all writes succeed.
+                claimed = await session.scalar(
+                    pg_insert(IngestReceiptORM)
+                    .values(event_id=event.event_id)
+                    .on_conflict_do_nothing(index_elements=[IngestReceiptORM.event_id])
+                    .returning(IngestReceiptORM.event_id)
+                )
+                if claimed is None:
                     return
                 if event.match_field == AMBIGUOUS_MATCH_FIELD:
                     # Discarded URL/UA evidence tied: retained fields must not pick a weaker winner.
@@ -85,7 +93,6 @@ class EventProcessor:
                             "match_field": match.matched_field,
                             "match_confidence": str(match.match_confidence),
                     }}], settings=self.settings)
-                session.add(IngestReceiptORM(event_id=event.event_id))
 
 
 async def run_ingest_worker(worker_id=None):
