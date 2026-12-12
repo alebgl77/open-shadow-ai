@@ -291,6 +291,36 @@ async def test_export_applies_every_discovery_filter():
         )
 
 
+@pytest.mark.parametrize(("events", "known", "reads"), [(0, 0, 1), (2, 0, 3), (2, 1, 4)])
+async def test_evidence_skips_empty_window_and_unreported_model_scans(monkeypatch, events, known, reads):
+    from shadai.api.dashboard import get_evidence
+
+    statements = []
+
+    def execute(sql, params):
+        statements.append(sql)
+        if "sumOrNull" in sql:
+            return [(events, 0, 0, known, 0, 0, None, None, None)]
+        if "GROUP BY source_type" in sql:
+            return [("dns", "observation", events)]
+        if "GROUP BY catalog_match_id" in sql:
+            return [("missing", events)]
+        assert "GROUP BY provider" in sql and known
+        return [("vendor", "example", "instrumented", known)]
+
+    monkeypatch.setattr("shadai.api.dashboard.get_clickhouse", lambda: SimpleNamespace(execute=execute))
+    monkeypatch.setattr("shadai.api.dashboard.get_config", lambda: SimpleNamespace(tenant_id="test"))
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(all=lambda: [])
+    result = await get_evidence(30, None, session)
+    assert len(statements) == reads
+    assert session.execute.await_count == int(events > 0)
+    assert sum(row["events"] for row in result["by_source"]) == events
+    assert sum(row["events"] for row in result["by_category"]) == events
+    assert sum(row["events"] for row in result["models"]) == known
+    assert result["measurement"]["cost_usd"] is None
+
+
 async def test_empty_dashboard_counters_share_one_statement(evidence_sessions):
     from shadai.api.dashboard import get_summary
 

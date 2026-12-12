@@ -143,18 +143,27 @@ describe('matching discovery results', () => {
   })
 
   it('preserves valid selections on refetch and discards IDs removed from fresh results', async () => {
-    const response = { ...listing, items: [detection('Kept tool'), detection('Removed tool')] }
+    const response = { ...listing, total: 30, items: [detection('Kept tool'), detection('Removed tool')] }
     const { queries } = renderList('analyst', '/discoveries', response)
     await screen.findByRole('link', { name: 'Kept tool' })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select visible discoveries' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export all' }))
     let answer: (value: { data: DetectionListResponse }) => void = () => undefined
     vi.mocked(client.get).mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
     act(() => { void queries.invalidateQueries() })
     await screen.findByRole('status')
-    expect((screen.getByRole('checkbox', { name: 'Select Kept tool' }) as HTMLInputElement).checked).toBe(true)
+    const kept = screen.getByRole('checkbox', { name: 'Select Kept tool' }) as HTMLInputElement
+    expect(kept.checked).toBe(true)
+    expect(kept.disabled).toBe(true)
+    expect(screen.getByRole('link', { name: 'Kept tool' }).getAttribute('aria-disabled')).toBe('true')
+    for (const name of ['Export page', 'Export all', 'Confirm export', 'sanctioned', 'Next']) {
+      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
+    }
     await act(async () => { answer({ data: { ...response, items: [response.items[0]] } }) })
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Removed tool' })).toBeNull())
     expect(screen.getByText('1 selected')).toBeTruthy()
+    expect((screen.getByRole('checkbox', { name: 'Select Kept tool' }) as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByRole('button', { name: 'Export page' }) as HTMLButtonElement).disabled).toBe(false)
     act(() => { queries.setQueriesData({ queryKey: ['detections'] }, response) })
     await screen.findByRole('link', { name: 'Removed tool' })
     expect((screen.getByRole('checkbox', { name: 'Select Removed tool' }) as HTMLInputElement).checked).toBe(false)
@@ -229,6 +238,26 @@ describe('discovery scope and navigation', () => {
     for (const name of ['Export page', 'Export all']) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(vi.mocked(client.get).mock.calls[1][0]).toContain('search=chat&'))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Export all' }) as HTMLButtonElement).disabled).toBe(false))
+  })
+
+  it('preserves an unapplied search across facet and sort changes until explicitly cleared', async () => {
+    renderList('analyst', '/discoveries', { ...listing, items: [detection('Ollama')] })
+    await screen.findByRole('link', { name: 'Ollama' })
+    const input = screen.getByRole('textbox', { name: 'Search discoveries' }) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Confidence' }), { target: { value: 'high' } })
+    await waitFor(() => expect(vi.mocked(client.get).mock.calls[1][0]).toContain('confidence_level=high'))
+    expect(input.value).toBe('draft')
+    fireEvent.click(screen.getByRole('button', { name: 'Risk' }))
+    await waitFor(() => expect(vi.mocked(client.get).mock.calls[2][0]).toContain('sort_by=risk_score'))
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+    expect(vi.mocked(client.get).mock.calls[2][0]).not.toContain('search=')
+    expect(input.value).toBe('draft')
+    expect((screen.getByRole('button', { name: 'Export all' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(input.value).toBe('')
     await waitFor(() => expect((screen.getByRole('button', { name: 'Export all' }) as HTMLButtonElement).disabled).toBe(false))
   })
 

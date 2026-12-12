@@ -17,12 +17,12 @@ export default function Dashboard() {
   const { tr, textLabel, enumLabel, formatNumber } = useI18n()
 
   const cache = useQueryClient()
-  const summary = useQuery({ queryKey: ['summary'], queryFn: getSummary })
+  const summary = useQuery({ queryKey: ['summary'], queryFn: ({ signal }) => getSummary(signal) })
   const mode = useAuthStore(state => state.mode)
   const session = useAuthStore(state => state.session)
   const sources = useQuery(sourceHealthQueryOptions(mode, session))
-  const evidence = useQuery({ queryKey: ['evidence'], queryFn: getEvidence })
-  const queue = useQuery({ queryKey: ['priority-detections'], queryFn: () => listDetections({ analyst_status: 'new', include_false_positives: false, page_size: 10, sort_by: 'risk_score', sort_order: 'desc' }) })
+  const evidence = useQuery({ queryKey: ['evidence'], queryFn: ({ signal }) => getEvidence(signal) })
+  const queue = useQuery({ queryKey: ['priority-detections'], queryFn: ({ signal }) => listDetections({ analyst_status: 'new', include_false_positives: false, page_size: 10, sort_by: 'risk_score', sort_order: 'desc' }, signal) })
   const stats = summary.data
   const ev = evidence.isError ? undefined : evidence.data
   const cards = stats ? [
@@ -126,10 +126,10 @@ export default function Dashboard() {
           </div>}
       </section>
 
-      {ev && ev.models.length > 0 && (
+      {ev && ev.measurement.model_known_events > 0 && ev.models.length > 0 && (
         <section className="stat-card">
           <h2 className="text-sm font-medium">{tr('Source-reported models')}</h2>
-          <p className="mt-1 mb-4 text-xs text-slate-400">{tr('Names supplied by observed telemetry, not independently verified model provenance.')}</p>
+          <p className="mt-1 mb-4 text-xs text-slate-400">{tr('Up to 100 groups, ranked by event count. Sources report these model names without independent verification.')}</p>
           <div className="relative overflow-x-auto">
             <table className="w-full text-xs" aria-label={tr('Source-reported models')}>
               <thead className="text-left text-slate-400">

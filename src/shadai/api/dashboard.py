@@ -13,6 +13,7 @@ from shadai.api.detections import RISK_THRESHOLDS, filter_detections, order_dete
 from shadai.api.ingestion import SOURCE_TYPES
 from shadai.config import get_config
 from shadai.database import get_clickhouse, get_postgres_session
+from shadai.models.catalog import CatalogItemORM
 from shadai.models.detection import DetectionORM
 from shadai.models.user import UserORM
 from shadai.security.auth import get_current_user
@@ -157,21 +158,25 @@ async def get_evidence(
         sumOrNull(input_tokens), sumOrNull(output_tokens), sumOrNull(cost_usd)
         FROM ({base})""")
     )[0]
-    by_source = await query(
-        f"SELECT source_type, evidence_type, count() FROM ({base}) GROUP BY source_type, evidence_type"
-    )
-    model_rows = await query(f"""SELECT provider, model, model_provenance, count() FROM ({base})
-                              WHERE model != '' AND model_provenance != 'unknown'
-                              GROUP BY provider, model, model_provenance ORDER BY count() DESC LIMIT 100""")
-    category_rows = await query(f"SELECT catalog_match_id, count() FROM ({base}) GROUP BY catalog_match_id")
-    from shadai.models.catalog import CatalogItemORM
-
-    result = await session.execute(select(CatalogItemORM.catalog_item_id, CatalogItemORM.category))
-    categories = dict(result.all())
+    by_source = []
+    model_rows = []
     grouped = {}
-    for item_id, count in category_rows:
-        category = categories.get(item_id, "unmatched")
-        grouped[category] = grouped.get(category, 0) + count
+    # Avoid rescanning an empty window and mixing new arrivals into a zero total.
+    if totals[0]:
+        by_source = await query(
+            f"SELECT source_type, evidence_type, count() FROM ({base}) GROUP BY source_type, evidence_type"
+        )
+        if totals[3]:
+            model_rows = await query(f"""SELECT provider, model, model_provenance, count() FROM ({base})
+                                      WHERE model != '' AND model_provenance != 'unknown'
+                                      GROUP BY provider, model, model_provenance
+                                      ORDER BY count() DESC, provider, model, model_provenance LIMIT 100""")
+        category_rows = await query(f"SELECT catalog_match_id, count() FROM ({base}) GROUP BY catalog_match_id")
+        result = await session.execute(select(CatalogItemORM.catalog_item_id, CatalogItemORM.category))
+        categories = dict(result.all())
+        for item_id, count in category_rows:
+            category = categories.get(item_id, "unmatched")
+            grouped[category] = grouped.get(category, 0) + count
     return {
         "window_days": days,
         "window_start": start.isoformat(),

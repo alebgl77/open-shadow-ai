@@ -26,7 +26,7 @@ npm ci
 npm run demo
 ```
 
-1. Ouvrez `/demo` à l'adresse affichée par le serveur de développement. Dans le **Tableau de bord**, vérifiez la période d'observation et les sources qui ont fourni des preuves. Consultez **Sources et couverture** pour voir ce que chaque source permet d'établir.
+1. Ouvrez `/demo` à l'adresse affichée par le serveur de développement. Dans le **Tableau de bord**, comparez les nouvelles découvertes sur 7, 30 et 90 jours. Déplacez le curseur pour examiner une date en UTC. Avant d’interpréter les totaux, vérifiez combien d’événements renseignent le modèle, les tokens ou le coût. Consultez **Sources et couverture** pour voir ce que chaque source permet d'établir.
 2. Dans **Découvertes**, comparez **Perplexity** (une résolution DNS) et **Ollama** (un signal remonté par un poste). Examinez la provenance et distinguez la présence d'un outil de son usage effectif.
 3. Passez une découverte synthétique en revue, puis ouvrez **Gouvernance** pour voir un exemple d'outil approuvé et son responsable. Le [guide d'évaluation DSI (en anglais)](docs/enterprise-evaluation.md) donne les critères pour décider de lancer un pilote.
 

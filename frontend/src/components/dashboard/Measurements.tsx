@@ -11,10 +11,17 @@ function ReportingCoverage({ data }: { data: EvidenceSummary }) {
     { label: tr('Reported tokens'), count: measurement.tokens_reported_events },
     { label: tr('Reported cost'), count: measurement.cost_reported_events },
   ]
+  const cost = measurement.cost_usd
+  const currency = { style: 'currency', currency: 'USD', maximumFractionDigits: 6 } as const
   const amounts = [
-    { label: tr('Input tokens'), value: measurement.input_tokens },
-    { label: tr('Output tokens'), value: measurement.output_tokens },
-    { label: tr('Reported cost'), value: measurement.cost_usd, options: { style: 'currency', currency: 'USD', maximumFractionDigits: 6 } as const },
+    { label: tr('Input tokens'), value: measurement.input_tokens === null ? null : formatNumber(measurement.input_tokens) },
+    { label: tr('Output tokens'), value: measurement.output_tokens === null ? null : formatNumber(measurement.output_tokens) },
+    {
+      label: tr('Reported cost'),
+      value: cost === null ? null : cost > 0 && cost < 0.000001
+        ? `< ${formatNumber(0.000001, currency)}`
+        : formatNumber(cost, currency),
+    },
   ]
   return (
     <>
@@ -33,11 +40,11 @@ function ReportingCoverage({ data }: { data: EvidenceSummary }) {
         ))}
       </dl> : <p className="mt-4 text-sm text-slate-400">{tr('No events observed in this window.')}</p>}
       <dl className="mt-5 space-y-2 border-t border-surface-600/50 pt-4 text-xs">
-        {amounts.map(({ label, value, options }) => (
+        {amounts.map(({ label, value }) => (
           <div key={label} className="flex flex-wrap items-baseline justify-between gap-1">
             <dt className="text-slate-400">{label}</dt>
             <dd className="font-medium tabular-nums [overflow-wrap:anywhere]">
-              {value === null ? <span className="text-slate-400">{tr('Not reported')}</span> : formatNumber(value, options)}
+              {value === null ? <span className="text-slate-400">{tr('Not reported')}</span> : value}
             </dd>
           </div>
         ))}

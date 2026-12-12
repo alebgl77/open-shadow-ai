@@ -27,7 +27,7 @@ npm ci
 npm run demo
 ```
 
-1. Open `/demo` at the address printed by the development server. On the **Dashboard**, check the observation window and which sources supplied evidence. Open **Sources & coverage** to see what each source can establish.
+1. Open `/demo` at the address printed by the development server. On the **Dashboard**, compare 7, 30 and 90 days of new discoveries. Move the slider to inspect a UTC date. Check how many events actually report a model, tokens or a cost before interpreting totals. Open **Sources & coverage** to see what each source can establish.
 2. In **Discoveries**, compare **Perplexity** (a DNS lookup) with **Ollama** (an endpoint signal). Inspect provenance and separate evidence of presence from evidence of actual use.
 3. Review a synthetic finding and open **Governance** to see an example of an approved tool and its owner. Use the [enterprise evaluation guide](docs/enterprise-evaluation.md) to turn the walkthrough into a pilot decision.
 

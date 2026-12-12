@@ -106,8 +106,9 @@ describe('explicit synthetic workspace', ()=>{
   })
   it('normalizes untrusted page limits before issuing API requests', async()=>{
     const spy=vi.spyOn(client,'get').mockResolvedValueOnce({data:{items:[],total:0,page:1,page_size:100}})
-    await listDetections({page:-3,page_size:1000})
-    expect(spy).toHaveBeenCalledWith('/detections?page=1&page_size=100')
+    const { signal } = new AbortController()
+    await listDetections({ page: -3, page_size: 1000 }, signal)
+    expect(spy).toHaveBeenCalledWith('/detections?page=1&page_size=100', { signal })
     spy.mockRestore()
   })
 })

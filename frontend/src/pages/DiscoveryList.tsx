@@ -68,7 +68,9 @@ export default function DiscoveryList() {
     mutationFn: () => exportDetections(filters),
     onSuccess: ({ blob, filename }) => { downloadBlob(blob, filename); setConfirmExport(false) },
   })
-  useEffect(() => { setConfirmExport(false); setSearchInput(searchParams.get('search') || '') }, [searchParams])
+  useEffect(() => { setConfirmExport(false) }, [searchParams])
+  // Keep unsubmitted text across sort and facet changes, but follow a linked or restored search.
+  useEffect(() => { setSearchInput(filters.search ?? '') }, [filters.search])
 
   const setFilter = useCallback((key: string, value: string | undefined) => {
     const next = new URLSearchParams(searchParams)
@@ -83,10 +85,10 @@ export default function DiscoveryList() {
     queryFn: () => listDetections(filters),
     placeholderData: prev => prev,
   })
-  const actionsDisabled = isLoading || isError || isPlaceholderData
+  const actionsDisabled = isLoading || isError || isPlaceholderData || isFetching
   const exportDisabled = actionsDisabled || searchInput.trim() !== (filters.search ?? '').trim() || exportAll.isPending
   const visibleIds = useMemo(() => new Set(data?.items.map(d => d.detection_id)), [data?.items])
-  const selectedIds = new Set(!actionsDisabled && selection.key === selectionKey
+  const selectedIds = new Set(!isPlaceholderData && !isError && selection.key === selectionKey
     ? [...selection.ids].filter(id => visibleIds.has(id)) : [])
   const setSelectedIds = (ids: Set<string>) => setSelection({ key: selectionKey, ids })
 
@@ -118,7 +120,11 @@ export default function DiscoveryList() {
     onSettled: () => { queryClient.invalidateQueries() },
   })
 
-  const handleSearch = () => setFilter('search', searchInput.trim() || undefined)
+  const handleSearch = () => {
+    const search = searchInput.trim()
+    setSearchInput(search)
+    setFilter('search', search || undefined)
+  }
   const toggleSort = (col: DetectionSortColumn) => {
     const next = new URLSearchParams(searchParams)
     next.set('sort_by', col)
@@ -139,6 +145,7 @@ export default function DiscoveryList() {
   const filterLabel = (value: string) => value === HIGH_RISK_LEVELS
     ? tr("High & critical risk") : value.split(',').map(enumLabel).join(', ')
   const clearScope = () => {
+    setSearchInput('')
     const next = new URLSearchParams(searchParams)
     for (const { key } of FILTER_FIELDS) next.delete(key)
     next.delete('include_false_positives')
@@ -306,7 +313,7 @@ export default function DiscoveryList() {
                 )}
                 {data?.items.map((d) => (
                   <tr key={d.detection_id} className="data-row cursor-pointer group" onClick={event => {
-                    if (isPlaceholderData || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+                    if (actionsDisabled || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
                     navigate(`/discoveries/${d.detection_id}`, { state: detailState })
                   }}>
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -314,8 +321,8 @@ export default function DiscoveryList() {
                         className="rounded-sm bg-surface-900 border-surface-600" />
                     </td>
                     <td className="px-4 py-3">
-                      <Link to={`/discoveries/${d.detection_id}`} state={detailState} aria-disabled={isPlaceholderData || undefined}
-                        onClick={e => { e.stopPropagation(); if (isPlaceholderData) e.preventDefault() }}
+                      <Link to={`/discoveries/${d.detection_id}`} state={detailState} aria-disabled={actionsDisabled || undefined}
+                        onClick={e => { e.stopPropagation(); if (actionsDisabled) e.preventDefault() }}
                         className="font-medium text-slate-100 group-hover:text-accent transition-colors">{d.entity_name}</Link>
                     </td>
                     <td className="px-4 py-3"><EntityTypeBadge entityType={d.entity_type} showLabel={false} /></td>
@@ -346,9 +353,9 @@ export default function DiscoveryList() {
                 </select>
               </div>
               <div className="flex gap-2">
-                <button disabled={isPlaceholderData || data.page <= 1} onClick={() => setFilter('page', String(data.page - 1))}
+                <button disabled={actionsDisabled || data.page <= 1} onClick={() => setFilter('page', String(data.page - 1))}
                   className="px-3 py-1 text-xs bg-surface-700 rounded-sm hover:bg-surface-600 disabled:opacity-30 transition-colors">{tr("Previous")}</button>
-                <button disabled={isPlaceholderData || data.page * data.page_size >= data.total} onClick={() => setFilter('page', String(data.page + 1))}
+                <button disabled={actionsDisabled || data.page * data.page_size >= data.total} onClick={() => setFilter('page', String(data.page + 1))}
                   className="px-3 py-1 text-xs bg-surface-700 rounded-sm hover:bg-surface-600 disabled:opacity-30 transition-colors">{tr("Next")}</button>
               </div>
             </div>

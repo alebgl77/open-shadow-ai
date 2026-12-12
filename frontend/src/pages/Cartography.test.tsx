@@ -85,6 +85,45 @@ describe('cartography route evidence and permissions', () => {
     expect(source.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText('Connected relationships')).toBeTruthy()
   })
+  it('mounts the 3D scene only when there are visible relationships', async () => {
+    serve(); mount()
+    expect(screen.queryByText('Simulate context loss')).toBeNull()
+    await screen.findByText('Simulate context loss')
+    const search = screen.getByLabelText('Search the graph')
+    fireEvent.change(search, { target: { value: 'no-matching-service' } })
+    expect(await screen.findByText('No relationships in this selection')).toBeTruthy()
+    expect(screen.queryByText('Simulate context loss')).toBeNull()
+    fireEvent.change(search, { target: { value: '' } })
+    expect(screen.getByText('Simulate context loss')).toBeTruthy()
+  })
+
+  it.each(['button', 'Escape'] as const)('focuses an explicitly inspected list relationship and returns to its trigger on %s', async close => {
+    serve(); mount(); await screen.findByText(event.event_id)
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }))
+    const trigger = within(screen.getByRole('table')).getByRole('button', { name: 'Inspect relationship', current: true })
+    trigger.focus(); fireEvent.click(trigger)
+    const detail = screen.getByRole('complementary', { name: 'Evidence detail' })
+    expect(document.activeElement).toBe(detail)
+    if (close === 'button') fireEvent.click(within(detail).getByRole('button', { name: 'Close evidence detail' }))
+    else fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('complementary', { name: 'Evidence detail' })).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('keeps focus on the filter when it selects a visible relationship automatically', async () => {
+    serve(); mount(); await screen.findByText(event.event_id)
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }))
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'Inspect relationship' }))
+    const search = screen.getByLabelText('Search the graph')
+    search.focus()
+    fireEvent.change(search, { target: { value: '192.0.2.1' } })
+    const detail = await screen.findByRole('complementary', { name: 'Evidence detail' })
+    expect(detail.getAttribute('tabindex')).toBeNull()
+    expect(document.activeElement).toBe(search)
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(document.activeElement).toBe(search)
+  })
+
   it('distinguishes hostnames for parallel relationships and tracks the selected evidence in list view', async () => {
     const get = serve(), original = get.getMockImplementation()!
     const items = [relations.items[0], { ...relations.items[0], domain: 'api.example.test' }]

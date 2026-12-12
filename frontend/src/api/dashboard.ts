@@ -29,17 +29,20 @@ export interface SourceHealth {
   events_per_minute: number
 }
 
-export const getSummary = () => client.get<DashboardSummary>('/dashboard/summary').then(r => r.data)
-export const getTrend = (days = 30) => client.get<TrendData[]>(`/dashboard/trend?days=${days}`).then(r => r.data)
+export const getSummary = (signal?: AbortSignal) =>
+  client.get<DashboardSummary>('/dashboard/summary', { signal }).then(r => r.data)
+export const getTrend = (days = 30, signal?: AbortSignal) =>
+  client.get<TrendData[]>(`/dashboard/trend?days=${days}`, { signal }).then(r => r.data)
 export const getTopTools = (limit = 10) => client.get<TopTool[]>(`/dashboard/top-tools?limit=${limit}`).then(r => r.data)
-export const getSourceHealth = () => client.get<SourceHealth[]>('/dashboard/source-health').then(r => r.data)
+export const getSourceHealth = (signal?: AbortSignal) =>
+  client.get<SourceHealth[]>('/dashboard/source-health', { signal }).then(r => r.data)
 
 export const SOURCE_HEALTH_REFRESH_MS = 60_000
 
 export function sourceHealthQueryOptions(mode: 'live' | 'demo', session: number) {
   return queryOptions({
     queryKey: ['source-health', mode, session],
-    queryFn: getSourceHealth,
+    queryFn: ({ signal }) => getSourceHealth(signal),
     staleTime: SOURCE_HEALTH_REFRESH_MS,
   })
 }
@@ -56,4 +59,5 @@ export interface EvidenceSummary {
   unique_users: number
   unique_devices: number
 }
-export const getEvidence = () => client.get<EvidenceSummary>('/dashboard/evidence?days=30').then(r => r.data)
+export const getEvidence = (signal?: AbortSignal) =>
+  client.get<EvidenceSummary>('/dashboard/evidence?days=30', { signal }).then(r => r.data)

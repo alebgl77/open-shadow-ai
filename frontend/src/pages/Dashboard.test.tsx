@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -58,6 +58,7 @@ function openDashboard(locale: Locale = 'en') {
       </MemoryRouter>
     </QueryClientProvider>
   </LocaleContext.Provider>)
+  return queryClient
 }
 
 afterEach(() => { cleanup(); useAuthStore.getState().logout(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
@@ -125,6 +126,64 @@ describe('dashboard pilot checkpoint', () => {
 })
 
 describe('dashboard investigation', () => {
+  it('cancels abandoned reads so a late pre-review response cannot repopulate the cache', async () => {
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    const get = vi.spyOn(client, 'get').mockImplementation(async () => {
+      await pending // Simulate a transport that still delivers a response after cancellation.
+      return { data: [] }
+    })
+    const cache = openDashboard()
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(5))
+    for (const [, config] of get.mock.calls) expect(config?.signal?.aborted).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: '7 days' }))
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(6))
+    const monthly = '/dashboard/trend?days=30'
+    expect(get.mock.calls.map(([url]) => url)).toContain(monthly)
+    for (const [url, config] of get.mock.calls) expect(config?.signal?.aborted).toBe(url === monthly)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Sources & coverage' }))
+    await screen.findByText('Source details destination')
+    for (const [, config] of get.mock.calls) expect(config?.signal?.aborted).toBe(true)
+    await act(async () => {
+      finish()
+      await pending
+    })
+    expect(cache.getQueryData(['trend', 30])).toBeUndefined()
+    expect(cache.getQueryData(['trend', 7])).toBeUndefined()
+    expect(cache.getQueryData(['priority-detections'])).toBeUndefined()
+  })
+
+  it('keeps the inspected UTC date when a refresh moves the window past midnight', async () => {
+    const rows = Array.from({ length: 32 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 9, i + 1)).toISOString(),
+      count: i,
+    }))
+    mockDashboard({ trend: rows.slice(0, 31) })
+    const cache = openDashboard()
+    const slider = await screen.findByRole('slider') as HTMLInputElement
+    fireEvent.change(slider, { target: { value: '10' } })
+    const selected = slider.getAttribute('aria-valuetext')
+    expect(selected).toMatch(/ · 10$/)
+    act(() => { cache.setQueryData(['trend', 30], rows.slice(1)) })
+    await waitFor(() => expect(slider.value).toBe('9'))
+    expect(slider.getAttribute('aria-valuetext')).toBe(selected)
+  })
+
+  it.each([
+    [0, '$0.00'],
+    [0.0000002, '< $0.000001'],
+    [0.000001, '$0.000001'],
+  ] as const)('keeps a reported cost of %s distinct from missing or rounded zero', async (cost, display) => {
+    mockDashboard({ evidence: { ...emptyEvidence, total_events: 1, measurement: {
+      ...emptyEvidence.measurement, cost_reported_events: 1, cost_usd: cost,
+    } } })
+    openDashboard()
+    const coverage = within(screen.getByRole('region', { name: 'Reporting coverage' }))
+    expect(await coverage.findByText(display)).toBeTruthy()
+  })
+
   it('distinguishes partial telemetry from measured zero and absent costs', async () => {
     mockDashboard({ evidence: { ...emptyEvidence, total_events: 8, measurement: {
       ...emptyEvidence.measurement, model_known_events: 4, tokens_reported_events: 2, input_tokens: 0,

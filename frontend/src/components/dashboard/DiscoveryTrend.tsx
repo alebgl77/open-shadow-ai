@@ -9,11 +9,13 @@ const shortDate = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const
 
 function DailyBars({ rows }: { rows: TrendData[] }) {
   const { tr, formatDate, formatNumber } = useI18n()
-  const [cursor, setCursor] = useState<number>()
+  const [selectedDate, setSelectedDate] = useState<string>()
   const total = rows.reduce((sum, row) => sum + row.count, 0)
   const peak = Math.max(...rows.map(row => row.count))
   const last = rows.length - 1
-  const index = cursor === undefined ? rows.reduce((best, row, i) => row.count === peak ? i : best, 0) : Math.min(cursor, last)
+  // Keep the selected UTC date as the rolling window advances overnight.
+  const selected = rows.findIndex(row => row.date === selectedDate)
+  const index = selected < 0 ? rows.reduce((best, row, i) => row.count === peak ? i : best, 0) : selected
   const day = rows[index]
   const readout = formatDate(day.date, { dateStyle: 'medium', timeZone: 'UTC' }) + ' · ' + formatNumber(day.count)
 
@@ -30,8 +32,8 @@ function DailyBars({ rows }: { rows: TrendData[] }) {
         <div className="relative my-2 flex h-28 min-w-0 flex-1 border-y border-dashed border-surface-600">
           {rows.map((row, i) => (
             <div key={row.date} className={`flex min-w-0 flex-1 items-end justify-center ${i === index ? 'bg-accent/10' : ''}`}
-              onPointerEnter={event => { if (event.pointerType === 'mouse') setCursor(i) }}
-              onPointerDown={() => setCursor(i)}>
+              onPointerEnter={event => { if (event.pointerType === 'mouse') setSelectedDate(row.date) }}
+              onPointerDown={() => setSelectedDate(row.date)}>
               {row.count > 0 && <span className={`w-[76%] max-w-10 rounded-t-sm ${i === index ? 'bg-accent-glow' : 'bg-accent/65'}`}
                 style={{ height: `${100 * row.count / peak}%` }}/>}
             </div>
@@ -39,7 +41,7 @@ function DailyBars({ rows }: { rows: TrendData[] }) {
         </div>
       </div>
       <input type="range" min={0} max={last} value={index} aria-label={tr('Inspect daily discoveries (UTC)')}
-        aria-valuetext={readout} onChange={event => setCursor(event.currentTarget.valueAsNumber)}
+        aria-valuetext={readout} onChange={event => setSelectedDate(rows[event.currentTarget.valueAsNumber].date)}
         className="block h-6 w-full cursor-pointer accent-accent"/>
       <div className="flex justify-between text-[11px] text-slate-400">
         <span>{formatDate(rows[0].date, shortDate)}</span>
@@ -52,7 +54,7 @@ function DailyBars({ rows }: { rows: TrendData[] }) {
 export default function DiscoveryTrend() {
   const { tr, formatNumber } = useI18n()
   const [days, setDays] = useState<number>(30)
-  const trend = useQuery({ queryKey: ['trend', days], queryFn: () => getTrend(days) })
+  const trend = useQuery({ queryKey: ['trend', days], queryFn: ({ signal }) => getTrend(days, signal) })
 
   return (
     <section className="stat-card min-w-0" aria-labelledby="discovery-activity">
