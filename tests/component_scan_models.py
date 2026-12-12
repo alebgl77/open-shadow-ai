@@ -18,6 +18,23 @@ def load(name):
     return module
 
 
+def use_postgres_16_15(monkeypatch, components, source):
+    """Replay archived observations using only their exact historical pins."""
+    gosu, _ = components.COMPONENTS["postgres"]
+    monkeypatch.setitem(components.COMPONENTS, "postgres", (
+        gosu, ("postgresql", "16.15", "/usr/local/bin/postgres", None,
+               ("cpe:2.3:a:postgresql:postgresql:16.15:*:*:*:*:*:*:*",)),
+    ))
+    historical_env = [
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "GOSU_VERSION=1.19",
+        "LANG=en_US.utf8", "PG_MAJOR=16", "PG_VERSION=16.15",
+        "PG_SHA256=c1575341fa7bd40f5274ea465b34390f4dc64cdd0770af327005caaeb9f6b7ed",
+        "DOCKER_PG_LLVM_DEPS=llvm21-dev \t\tclang21", "PGDATA=/var/lib/postgresql/data",
+    ]
+    copies, licenses, _ = source.RECIPES["gosu"]
+    monkeypatch.setitem(source.RECIPES, "gosu", (copies, licenses, (historical_env, "/", None)))
+
+
 def capture(service):
     if service == "prometheus":
         return synthetic_prometheus_capture()

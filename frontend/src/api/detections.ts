@@ -61,11 +61,15 @@ export interface DetectionFilter {
   sort_order?: string
 }
 
-export const listDetections = (filters: DetectionFilter = {}, signal?: AbortSignal) => {
+export const listDetections = async (filters: DetectionFilter = {}, signal?: AbortSignal) => {
   const params = new URLSearchParams()
   const normalized = { ...filters, page: Math.max(1, Math.floor(Number(filters.page) || 1)), page_size: Math.max(10, Math.min(100, Math.floor(Number(filters.page_size) || 25))) }
   Object.entries(normalized).forEach(([k, v]) => { if (v || v === false) params.set(k, String(v)) })
-  return client.get<DetectionListResponse>(`/detections?${params}`, { signal }).then(r => r.data)
+  const url = `/detections?${params}`
+  const { data } = await (signal
+    ? client.get<DetectionListResponse>(url, { signal })
+    : client.get<DetectionListResponse>(url))
+  return data
 }
 
 export const getDetection = (id: string) =>

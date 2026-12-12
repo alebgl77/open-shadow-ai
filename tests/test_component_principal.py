@@ -29,6 +29,11 @@ def load_models():
     return value
 
 
+@pytest.fixture
+def postgres_16_15(monkeypatch):
+    load_models().use_postgres_16_15(monkeypatch, COMPONENTS, SOURCE)
+
+
 def capture():
     return json.loads((ROOT / "tests/fixtures/component-scanner/clickhouse-current-amd64.json").read_bytes())
 
@@ -221,6 +226,7 @@ def test_actual_five_node_graph_and_final_subject_binding_refuse_every_changed_b
         bind(fixture, tmp_path)
 
 
+@pytest.mark.usefixtures("postgres_16_15")
 def test_every_real_planned_query_control_and_declared_principal_pass_actual_tool_identifier_boundary():
     runtime = load("grype_runtime")
     queries = [PRINCIPAL.QUERY, "cpe:2.3:a:redislabs:redis:5.0.0:*:*:*:*:*:*:*",
@@ -267,6 +273,7 @@ def source_fixture_bind(fixture, service, directory):
 
 
 @pytest.mark.parametrize("service", ["postgres", "node-exporter", "clickhouse"])
+@pytest.mark.usefixtures("postgres_16_15")
 def test_three_actual_captured_graphs_remain_valid_with_exact_observed_hash(service, tmp_path):
     fixture = json.loads((ROOT / f"tests/fixtures/component-scanner/{service}-current-amd64.json").read_bytes())
     matching_source_inputs(fixture, tmp_path)
@@ -280,6 +287,7 @@ def test_three_actual_captured_graphs_remain_valid_with_exact_observed_hash(serv
 @pytest.mark.parametrize("service", ["postgres", "node-exporter", "clickhouse"])
 @pytest.mark.parametrize("mutation", ["input-bool", "input-float", "output-float", "flag-int", "flag-float",
                                       "compatibility-float", "layer-size-float"])
+@pytest.mark.usefixtures("postgres_16_15")
 def test_captured_source_graph_invocation_and_layer_numeric_aliases_are_refused(service, mutation, tmp_path):
     fixture = json.loads((ROOT / f"tests/fixtures/component-scanner/{service}-current-amd64.json").read_bytes())
     matching_source_inputs(fixture, tmp_path)
