@@ -35,7 +35,7 @@ export function createI18n(locale: Locale) {
       admin: 'Administrator', analyst: 'Analyst', viewer: 'Viewer',
       saas_app: 'SaaS application', api_service: 'API service', browser_extension: 'Browser extension', oauth_app: 'OAuth application', local_runtime: 'Local runtime', local_container: 'Local container', desktop_app: 'Desktop application',
       network: 'Passive network', dns: 'DNS', proxy: 'Proxy', endpoint: 'Endpoint', browser: 'Browser', oauth: 'OAuth', directory: 'Directory', instrumented: 'Instrumented', casb: 'CASB',
-      observe: 'Observe', monitor: 'Monitor', alert: 'Alert', block: 'Block', enforce: 'Enforce',
+      audit: 'Audit', observe: 'Observe', monitor: 'Monitor', alert: 'Alert', block: 'Block', enforce: 'Enforce',
       llm: 'Large language model', coding: 'Coding', assistant: 'Assistant', image: 'Image generation', audio: 'Audio', video: 'Video', search: 'Search', productivity: 'Productivity', other: 'Other',
       llm_chat: 'Chat with language models', code_assistant: 'Code assistant', ai_platform: 'AI platform', browser_extension_ai: 'AI browser extension', image_gen: 'Image generation', voice_ai: 'Voice AI', video_ai: 'Video AI', data_ai: 'Data AI', translation_ai: 'Translation AI', writing_assistant: 'Writing assistant', search_ai: 'Search AI', design_ai: 'Design AI', productivity_ai: 'Productivity', agent_automation: 'AI automation',
       normalizer: 'Normalizer', correlator: 'Correlator', recent: 'Recent', running: 'Running', idle: 'Idle', failed: 'Failed', available: 'Available', first_party: 'First-party', community: 'Community', builtin: 'Built-in',

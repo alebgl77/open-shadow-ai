@@ -46,6 +46,25 @@ function serve(evidence: Record<string, unknown> = browser, entries: TimelineEnt
 beforeEach(() => { localStorage.clear(); resetDemo(); useAuthStore.getState().login('csrf', analyst) })
 afterEach(() => { cleanup(); clients.splice(0).forEach(query => query.clear()); useAuthStore.getState().logout(); vi.restoreAllMocks() })
 
+it.each([
+  ['demo-6', 'demo-6'],
+  ['12345678', '12345678'],
+  ['12345678-9abc-def0-1234-56789abcdef0', '12345678…'],
+])('marks the detection ID %s only when truncated', async (id, label) => {
+  const detection = { ...(demoRequest('get', '/detections/demo-6') as Detection), detection_id: id }
+  vi.spyOn(client, 'get').mockImplementation(async url => ({ data: url.endsWith('/timeline') ? [] : detection }))
+  mount(`/discoveries/${id}`)
+  expect((await screen.findByTitle('Copy detection ID')).textContent).toBe(label)
+})
+
+it.each(['demo', 'live'])('keeps rationale translation confined to the demo in %s mode', async mode => {
+  if (mode === 'demo') useAuthStore.getState().enterDemo()
+  serve()
+  mount('/discoveries/demo-6', 'fr')
+  const expected = mode === 'demo' ? /^Une observation simulée/ : /^Synthetic evidence matched/
+  expect(await screen.findByText(expected)).toBeTruthy()
+})
+
 describe('discovery list return navigation', () => {
   it.each(['link', 'row'])('keeps the review scope off the detail URL when opening a %s', async target => {
     const search = '?search=Sider&confidence_level=very_high&classification=unknown&sort_by=risk_score&sort_order=asc&page_size=50&page=2'

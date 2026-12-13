@@ -7,9 +7,9 @@ import { preview } from 'vite'
 const output = process.argv[2]
 if (output) await mkdir(output, { recursive: true })
 const locales = [
-  ['en', 'Discoveries', 'Confidence'],
-  ['fr', 'Découvertes', 'Confiance'],
-  ['zh-CN', '发现', '置信度'],
+  ['en', 'Discoveries', 'Confidence', 'Risk'],
+  ['fr', 'Découvertes', 'Confiance', 'Risque'],
+  ['zh-CN', '发现', '置信度', '风险'],
 ]
 
 async function checkLayout(page, name) {
@@ -27,7 +27,7 @@ async function checkLayout(page, name) {
   expect(overflow, name + ' horizontal overflow').toEqual([])
 }
 
-async function exercise(browser, origin, [locale, title, confidence], width) {
+async function exercise(browser, origin, [locale, title, confidence, risk], width) {
   const label = `${locale}-${width}`
   const page = await browser.newPage({ viewport: { width, height: width === 360 ? 800 : 1000 } })
   page.setDefaultTimeout(10_000)
@@ -68,6 +68,23 @@ async function exercise(browser, origin, [locale, title, confidence], width) {
   await expect(page).toHaveURL(/\/discoveries\?[^#]*\bconfidence_level=high(?:&|$)/)
   await expect(chatGPT).toHaveCount(0)
   await expect(table.getByRole('link', { name: 'Ollama', exact: true })).toBeVisible()
+  if (width === 360) {
+    await main.locator('button[aria-controls="discovery-filters"]').click()
+    const row = table.getByRole('row').filter({ hasText: 'Ollama' })
+    await row.getByRole('checkbox').check()
+    await expect(table.getByRole('columnheader').getByRole('checkbox')).toBeChecked({ indeterminate: true })
+    const sort = table.getByRole('columnheader', { name: risk, exact: true })
+    await sort.getByRole('button').click()
+    await expect(sort).toHaveAttribute('aria-sort', 'descending')
+    await expect(page).toHaveURL(/\/discoveries\?[^#]*\bconfidence_level=high(?:&|$)/)
+    await expect(table).toHaveAttribute('aria-busy', 'false')
+    await expect(row.getByRole('checkbox')).not.toBeChecked()
+    await expect(row.getByText(risk, { exact: true })).toBeVisible()
+    // The page can fit while a scrollable table still hides risk and status.
+    const overflow = await table.evaluate(el => [el, el.parentElement, ...el.rows]
+      .filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.tagName))
+    expect(overflow, label + ' discoveries').toEqual([])
+  }
   await checkLayout(page, 'discoveries-' + label)
 
   await table.getByRole('link', { name: 'Perplexity', exact: true }).click()

@@ -26,7 +26,7 @@ function CopyableId({ id }: { id: string }) {
       className="flex items-center gap-1 text-xs font-mono text-slate-500 hover:text-slate-300 transition-colors"
       title={tr("Copy detection ID")}
     >
-      {id.slice(0, 8)}...
+      {id.length > 8 ? `${id.slice(0, 8)}…` : id}
       {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
     </button>
   )
@@ -395,7 +395,9 @@ export default function DetectionDetail() {
           {detection.reasoning_summary && (
             <div className="stat-card">
               <h3 className="text-sm font-medium text-slate-400 mb-3">{tr("Detection rationale")}</h3>
-              <p className="text-xs text-slate-300 leading-relaxed">{detection.reasoning_summary}</p>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {mode === 'demo' ? textLabel(detection.reasoning_summary) : detection.reasoning_summary}
+              </p>
             </div>
           )}
         </div>
