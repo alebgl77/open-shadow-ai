@@ -4,7 +4,7 @@ import json
 import threading
 from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -12,6 +12,8 @@ from clickhouse_driver.util.escape import escape_params
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from queue_fakes import admission_fake
+from sqlalchemy import select
+from test_evidence_privacy import evidence_sessions as evidence_sessions
 
 from shadai.api import network
 from shadai.api.ingestion import SOURCE_TYPES, prepare_event
@@ -21,6 +23,7 @@ from shadai.engine.correlator import Correlator, _derive_entity_type
 from shadai.engine.matcher import CatalogMatcher
 from shadai.models.catalog import CatalogItemRead
 from shadai.models.event import EXTENSION_INVENTORY_FIELDS, NETWORK_PROTOCOLS, CanonicalEvent
+from shadai.models.receipts import IngestReceiptORM
 from shadai.security.auth import get_current_user
 from shadai.workers.ingest import STREAMS, EventProcessor
 
@@ -326,25 +329,23 @@ def test_network_batch_keeps_existing_500_event_limit(monkeypatch):
     redis.assert_not_awaited()
 
 
-async def test_network_worker_persists_real_match_before_insert_and_suppresses_replay():
-    session = MagicMock()
-    session.__aenter__.return_value = session
-    session.begin.return_value = session
-    session.execute = AsyncMock()
-    session.get = AsyncMock(side_effect=[None, True, None])
+async def test_network_worker_persists_real_match_before_insert_and_suppresses_replay(evidence_sessions):
     rows, redis = [], admission_fake(AsyncMock())
     processor = EventProcessor(
-        redis, SimpleNamespace(execute=lambda query, values: rows.extend(values)), lambda: session, service_matcher()
+        redis, SimpleNamespace(execute=lambda query, values: rows.extend(values)), evidence_sessions, service_matcher()
     )
     event = prepare_event(observation("QUIC"))
     await processor({"data": event.model_dump_json()})
     await processor({"data": event.model_dump_json()})
-    await processor({"data": prepare_event(observation("QUIC", "")).model_dump_json()})
+    unmatched = prepare_event(observation("QUIC", ""))
+    await processor({"data": unmatched.model_dump_json()})
     assert len(rows) == 2
     assert rows[0]["catalog_match_id"] == "service" and rows[0]["match_confidence"] == 0.65
     assert rows[1]["catalog_match_id"] == ""
     redis.xadd.assert_awaited_once()
-    assert session.add.call_count == 2
+    async with evidence_sessions() as session:
+        receipts = await session.scalars(select(IngestReceiptORM.event_id))
+        assert set(receipts) == {event.event_id, unmatched.event_id}
 
 
 @pytest.fixture

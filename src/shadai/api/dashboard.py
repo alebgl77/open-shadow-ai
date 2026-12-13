@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query
+import structlog
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import DateTime, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,7 @@ from shadai.models.detection import DetectionORM
 from shadai.models.user import UserORM
 from shadai.security.auth import get_current_user
 
+logger = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 
 
@@ -130,6 +132,43 @@ async def get_source_health(_user: UserORM = Depends(get_current_user)):
     return sources
 
 
+# One snapshot for every breakdown. LIMIT BY keeps the latest retry of an event.
+# Tuple keys preserve the original labels even when a provider or model contains a separator.
+# Only the top 100 models leave ClickHouse. Counts and measurements include the entire window.
+EVIDENCE_SQL = """
+    WITH
+        sumMappedArrays([(origin, evidence_kind)], [1]) AS sources,
+        sumMappedArrays([catalog_match_id], [1]) AS items,
+        sumMappedArraysIf([(provider, model, provenance)], [1], known_model) AS models
+    SELECT count(), uniqExactIf(actor, actor != ''), uniqExactIf(device, device != ''),
+           countIf(known_model), countIf(input_tokens IS NOT NULL OR output_tokens IS NOT NULL),
+           countIf(cost_usd IS NOT NULL), sumOrNull(input_tokens), sumOrNull(output_tokens), sumOrNull(cost_usd),
+           arrayZip(sources.1, sources.2), arrayZip(items.1, items.2),
+           arraySlice(arrayPartialSort(x -> (-toInt64(x.2), x.1), 100, arrayZip(models.1, models.2)), 1, 100)
+    FROM (
+        SELECT event_id, if(user_id != '', user_id, username) AS actor,
+               if(device_id != '', device_id, hostname) AS device,
+               CAST(source_type AS String) AS origin, CAST(evidence_type AS String) AS evidence_kind,
+               catalog_match_id, provider, model, CAST(model_provenance AS String) AS provenance,
+               model != '' AND model_provenance != 'unknown' AS known_model,
+               input_tokens, output_tokens, cost_usd
+        FROM events
+        WHERE tenant_id = %(tenant)s
+          AND timestamp >= toDateTime64(%(start)s, 6, 'UTC')
+          AND timestamp <= toDateTime64(%(end)s, 6, 'UTC')
+        ORDER BY normalized_at DESC LIMIT 1 BY event_id
+    )
+"""
+# Exact deduplication and model counts grow with cardinality. Never return partial totals on overflow.
+EVIDENCE_SETTINGS = {
+    "max_execution_time": 10,
+    "max_memory_usage": 512 * 1024 * 1024,
+    "max_result_bytes": 16 * 1024 * 1024,
+    "timeout_overflow_mode": "throw",
+    "result_overflow_mode": "throw",
+}
+
+
 @router.get("/evidence")
 async def get_evidence(
     days: int = Query(30, ge=1, le=90),
@@ -139,65 +178,46 @@ async def get_evidence(
     """Distinct collected evidence, never a proxy for AI calls or prompt inspection."""
     end = datetime.now(UTC)
     start = end - timedelta(days=days)
-    params = {"tenant": get_config().tenant_id, "start": start, "end": end}
-    # LIMIT BY chooses one version after an uncertain ClickHouse-write retry.
-    base = """SELECT * FROM events WHERE tenant_id = %(tenant)s
-              AND timestamp >= %(start)s AND timestamp <= %(end)s
-              ORDER BY normalized_at DESC LIMIT 1 BY event_id"""
-    ch = get_clickhouse()
-
-    async def query(sql):
-        return await asyncio.to_thread(ch.execute, sql, params)
-
-    totals = (
-        await query(f"""SELECT count(),
-        uniqExactIf(if(user_id != '', user_id, username), user_id != '' OR username != ''),
-        uniqExactIf(if(device_id != '', device_id, hostname), device_id != '' OR hostname != ''),
-        countIf(model != '' AND model_provenance != 'unknown'),
-        countIf(input_tokens IS NOT NULL OR output_tokens IS NOT NULL), countIf(cost_usd IS NOT NULL),
-        sumOrNull(input_tokens), sumOrNull(output_tokens), sumOrNull(cost_usd)
-        FROM ({base})""")
-    )[0]
-    by_source = []
-    model_rows = []
+    # Native datetime parameters lose fractional seconds in clickhouse-driver.
+    params = {
+        "tenant": get_config().tenant_id,
+        "start": start.strftime("%Y-%m-%d %H:%M:%S.%f"),
+        "end": end.strftime("%Y-%m-%d %H:%M:%S.%f"),
+    }
+    try:
+        (row,) = await asyncio.to_thread(get_clickhouse().execute, EVIDENCE_SQL, params, settings=EVIDENCE_SETTINGS)
+    except Exception as exc:
+        logger.warning("dashboard_evidence_unavailable", error_type=type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Evidence is temporarily unavailable") from None
+    total, users, devices, known, tokens, costs, input_tokens, output_tokens, cost_usd, by_source, items, models = row
     grouped = {}
-    # Avoid rescanning an empty window and mixing new arrivals into a zero total.
-    if totals[0]:
-        by_source = await query(
-            f"SELECT source_type, evidence_type, count() FROM ({base}) GROUP BY source_type, evidence_type"
-        )
-        if totals[3]:
-            model_rows = await query(f"""SELECT provider, model, model_provenance, count() FROM ({base})
-                                      WHERE model != '' AND model_provenance != 'unknown'
-                                      GROUP BY provider, model, model_provenance
-                                      ORDER BY count() DESC, provider, model, model_provenance LIMIT 100""")
-        category_rows = await query(f"SELECT catalog_match_id, count() FROM ({base}) GROUP BY catalog_match_id")
+    if items:
         result = await session.execute(select(CatalogItemORM.catalog_item_id, CatalogItemORM.category))
         categories = dict(result.all())
-        for item_id, count in category_rows:
+        for item_id, count in items:
             category = categories.get(item_id, "unmatched")
             grouped[category] = grouped.get(category, 0) + count
     return {
         "window_days": days,
         "window_start": start.isoformat(),
         "window_end": end.isoformat(),
-        "total_events": totals[0],
-        "unique_users": totals[1],
-        "unique_devices": totals[2],
+        "total_events": total,
+        "unique_users": users,
+        "unique_devices": devices,
         "by_category": [{"category": category, "events": count} for category, count in sorted(grouped.items())],
         "by_source": [
-            {"source_type": source, "evidence_type": kind, "events": count} for source, kind, count in by_source
+            {"source_type": source, "evidence_type": kind, "events": count} for (source, kind), count in by_source
         ],
         "models": [
             {"provider": provider, "model": model, "model_provenance": provenance, "events": count}
-            for provider, model, provenance, count in model_rows
+            for (provider, model, provenance), count in models
         ],
         "measurement": {
-            "model_known_events": totals[3],
-            "tokens_reported_events": totals[4],
-            "cost_reported_events": totals[5],
-            "input_tokens": totals[6],
-            "output_tokens": totals[7],
-            "cost_usd": totals[8],
+            "model_known_events": known,
+            "tokens_reported_events": tokens,
+            "cost_reported_events": costs,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "cost_usd": cost_usd,
         },
     }

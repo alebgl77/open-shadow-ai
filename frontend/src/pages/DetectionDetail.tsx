@@ -1,3 +1,4 @@
+import { observedValues } from '@/lib/evidence'
 import { useI18n } from '@/i18n'
 import { useState } from 'react'
 import { useLocation, useParams, Link } from 'react-router-dom'
@@ -31,10 +32,11 @@ function CopyableId({ id }: { id: string }) {
   )
 }
 
-function NetworkEvidence({ data }: { data: Record<string, unknown> }) {
+function NetworkEvidence({ data, catalogId }: { data: Record<string, unknown>; catalogId: string | null }) {
   const { tr, textLabel, formatDate, formatNumber } = useI18n()
 
   const canInspect = useAuthStore(s => s.user?.role === 'analyst' || s.user?.role === 'admin')
+  const networkPath = catalogId ? `/network?${new URLSearchParams({ catalog_match_id: catalogId })}` : '/network'
   const observations = Array.isArray(data.network_observations)
     ? data.network_observations.filter((value): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)).slice(0, 10) : []
   const protocols = data.protocol_counts && typeof data.protocol_counts === 'object' && !Array.isArray(data.protocol_counts)
@@ -43,7 +45,9 @@ function NetworkEvidence({ data }: { data: Record<string, unknown> }) {
   return <section aria-label={tr("Network evidence")} className="space-y-3 border-t border-surface-600/30 pt-3 mt-3">
     <p className="font-sans text-slate-400 leading-relaxed">{textLabel(NETWORK_NOTICE)}{' '}{tr("DNS is weaker evidence; repeats and additional protocols do not create independent sources.")}</p>
     <dl className="flex flex-wrap gap-3">{NETWORK_PROTOCOLS.map(protocol => typeof protocols[protocol] === 'number' && Number.isFinite(protocols[protocol]) ? <div key={protocol} className="flex gap-2"><dt>{protocol}</dt><dd>{formatNumber(Number(protocols[protocol]))}</dd></div> : null)}</dl>
-    {canInspect ? <><p className="text-slate-500">{tr("Retained sample: up to 10 observations.")}</p>
+    {canInspect ? <>
+    <Link to={networkPath} className="secondary-button font-sans text-accent">{tr("Inspect network observations")}</Link>
+    <p className="text-slate-500">{tr("Retained sample: up to 10 observations.")}</p>
     {observations.map((observation, index) => <div key={index} className="rounded-sm bg-surface-800 p-3 space-y-2 break-words">
       <p className="text-slate-200">{text(observation.protocol)} · {text(observation.domain)}</p>
       <p className="text-slate-500">{formatDate(typeof observation.timestamp === 'string' ? observation.timestamp : null)}</p>
@@ -51,7 +55,7 @@ function NetworkEvidence({ data }: { data: Record<string, unknown> }) {
       <details><summary className="cursor-pointer text-accent">{tr("Observation identity")}</summary><p className="mt-2 break-all">{text(observation.event_id)}</p></details>
     </div>)}
     {!observations.length && <p className="text-slate-500">{tr("No structured network sample retained.")}</p>}
-    <Link to="/network" className="inline-flex text-accent font-sans">{tr("Inspect network observations")}</Link></> : <p className="text-slate-500">{tr("Detailed network observations are available to analysts and administrators.")}</p>}
+    </> : <p className="text-slate-500">{tr("Detailed network observations are available to analysts and administrators.")}</p>}
   </section>
 }
 
@@ -74,11 +78,7 @@ function BrowserVersionEvidence({ data }: { data: Record<string, unknown> }) {
       .sort(([left, a], [right, b]) => b - a || left.localeCompare(right)).slice(0, 10) : []
   // The bundle keeps changes oldest first; the newest is listed first.
   const changes = Array.isArray(data.version_changes) ? data.version_changes.filter(isVersionChange).slice(-10).reverse() : []
-  const samples = Array.isArray(data.sample_observations) ? data.sample_observations as unknown[] : []
-  const ids = [...new Set(samples.flatMap(sample => {
-    const value = sample && typeof sample === 'object' ? sample as Record<string, unknown> : {}
-    return value.field === 'extension_id' && typeof value.value === 'string' ? [value.value] : []
-  }))]
+  const ids = observedValues(data, 'extension_id')
   const changesView = `/extensions?${new URLSearchParams({ view: 'changes', ...(ids.length === 1 ? { extension_id: ids[0] } : {}) })}`
   return <section aria-label={tr("Extension versions")} className="space-y-3 border-t border-surface-600/30 pt-3 mt-3">
     <p className="font-sans text-slate-400 leading-relaxed">{tr("Hosts by last reported version within the identity window. A version update adds no detection confidence.")}</p>
@@ -94,14 +94,16 @@ function BrowserVersionEvidence({ data }: { data: Record<string, unknown> }) {
   </section>
 }
 
-function EvidenceSection({ source, data }: { source: string; data: Record<string, unknown> }) {
+function EvidenceSection({ source, data, catalogId }: {
+  source: string; data: Record<string, unknown>; catalogId: string | null
+}) {
   const { tr, enumLabel, formatDate, formatNumber } = useI18n()
 
   const [open, setOpen] = useState(true)
   return (
     <div className="border border-surface-600/20 rounded-lg overflow-hidden">
-      <button onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-4 py-2.5 bg-surface-700/30 hover:bg-surface-700/50 transition-colors">
+      <button aria-expanded={open} onClick={() => setOpen(!open)}
+        className="w-full flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 bg-surface-700/30 hover:bg-surface-700/50 transition-colors">
         <div className="flex items-center gap-2">
           {open ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400" />}
           <span className="text-xs font-mono text-accent font-medium uppercase">{enumLabel(source)}</span>
@@ -127,7 +129,7 @@ function EvidenceSection({ source, data }: { source: string; data: Record<string
               </div>
             </div>
           )}
-          {source === 'network' && <NetworkEvidence data={data} />}
+          {source === 'network' && <NetworkEvidence data={data} catalogId={catalogId} />}
           {source === 'browser' && ('versions' in data || 'version_changes' in data) && <BrowserVersionEvidence data={data} />}
         </div>
       )}
@@ -187,7 +189,7 @@ export default function DetectionDetail() {
   )
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [overflow-wrap:anywhere]">
       {/* Critical alert */}
       {!detection.risk_score_stale && detection.risk_level === 'critical' && detection.analyst_status === 'new' && (
         <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 flex items-center gap-2 text-red-400 text-sm">
@@ -198,7 +200,7 @@ export default function DetectionDetail() {
       <div>
         <Link to={{ pathname: '/discoveries', search: listSearch }} className="flex items-center gap-1 text-sm text-slate-400 hover:text-accent mb-3 transition-colors">
           <ArrowLeft className="w-4 h-4" />{tr("Back to Discoveries")} </Link>
-        <div className="flex items-start justify-between">
+        <div className="flex flex-wrap gap-4 items-start justify-between">
           <div>
             <h1 className="text-2xl font-bold">{detection.entity_name}</h1>
             <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -224,7 +226,7 @@ export default function DetectionDetail() {
             <h3 className="text-sm font-medium text-slate-400 mb-4">{tr("Evidence by Source")}</h3>
             <div className="space-y-2">
               {evidenceSources.map(([source, data]) => (
-                <EvidenceSection key={source} source={source} data={data as Record<string, unknown>} />
+                <EvidenceSection key={source} source={source} data={data as Record<string, unknown>} catalogId={detection.catalog_item_id} />
               ))}
               {evidenceSources.length === 0 && (
                 <p className="text-sm text-slate-500 text-center py-4">{tr("No evidence available")}</p>

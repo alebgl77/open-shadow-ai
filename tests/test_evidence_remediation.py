@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from queue_fakes import admission_fake
+from test_evidence_privacy import evidence_sessions as evidence_sessions
 
 from shadai.api.ingestion import prepare_event
 from shadai.collectors.syslog_receiver import SyslogCollector
@@ -15,6 +16,7 @@ from shadai.engine.correlator import Correlator
 from shadai.engine.matcher import CatalogMatcher
 from shadai.models.catalog import CatalogItemRead
 from shadai.models.event import CanonicalEvent
+from shadai.models.receipts import IngestReceiptORM
 from shadai.parsers.proxy.squid import SquidAccessLogParser
 from shadai.workers.ingest import EventProcessor
 
@@ -87,7 +89,9 @@ def test_discriminating_evidence_resolves_shared_domains(first, second, event_fi
 
 @pytest.mark.parametrize("transient", ["url_path", "user_agent"])
 @pytest.mark.parametrize("catalog_changed", [False, True])
-async def test_transient_ambiguity_survives_worker_without_weaker_attribution(transient, catalog_changed):
+async def test_transient_ambiguity_survives_worker_without_weaker_attribution(
+    transient, catalog_changed, evidence_sessions
+):
     signature = (
         {"url_patterns": ["shared.test/chat/*"]}
         if transient == "url_path"
@@ -112,22 +116,18 @@ async def test_transient_ambiguity_survives_worker_without_weaker_attribution(tr
     # With the discarded evidence removed, a fresh match would wrongly choose the domain owner.
     assert matcher.match_event(prepared).catalog_item_id == "domain-only"
 
-    session = MagicMock()
-    session.__aenter__.return_value = session
-    session.begin.return_value = session
-    session.execute = AsyncMock()
-    session.get = AsyncMock(return_value=None)
     redis = admission_fake(AsyncMock())
     rows = []
     clickhouse = SimpleNamespace(execute=lambda query, values: rows.extend(values))
     worker_matcher = CatalogMatcher(build_catalog_index([fallback])) if catalog_changed else matcher
-    processor = EventProcessor(redis, clickhouse, lambda: session, worker_matcher)
+    processor = EventProcessor(redis, clickhouse, evidence_sessions, worker_matcher)
     await processor({"data": prepared.model_dump_json()})
     assert len(rows) == 1
     assert rows[0]["catalog_match_id"] == "" and rows[0]["match_confidence"] == 0
     assert rows[0]["match_field"] == "ambiguous"
     redis.xadd.assert_not_awaited()
-    session.add.assert_called_once()
+    async with evidence_sessions() as session:
+        assert await session.get(IngestReceiptORM, prepared.event_id) is not None
 
 
 @pytest.mark.parametrize("transient", ["", "/unmatched"])

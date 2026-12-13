@@ -89,9 +89,34 @@ describe('extension views', () => {
     expect(screen.getByRole('link', { name: 'Open the complete paginated list' }).getAttribute('href')).toBe('/discoveries?entity_type=browser_extension')
     expect(screen.getByRole('tab', { name: 'Catalog matches' }).getAttribute('aria-selected')).toBe('true')
     expect(await screen.findByText('No AI browser extensions detected')).toBeTruthy()
-    expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/detections\?entity_type=browser_extension/))
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/detections\?entity_type=browser_extension/),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(get.mock.calls.some(([url]) => String(url).startsWith('/extensions/'))).toBe(false)
     expect(screen.queryByText(/Identities are pseudonymised/)).toBeNull()
+  })
+
+  it('only labels observed extension IDs and withdraws cached matches after a failed refresh', async () => {
+    const item = demoRequest('get', '/detections/demo-6') as Record<string, unknown>
+    const legacy = { ...item, detection_id: 'other', entity_name: 'Other', catalog_item_id: 'catalog-only',
+      evidence_bundle: { browser: { sample_values: ['untyped-sample'] } } }
+    vi.spyOn(client, 'get')
+      .mockResolvedValueOnce({ data: { ...detections, items: [item, legacy], total: 2 } })
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce({ data: detections })
+    const { queries } = mount()
+    expect(screen.queryByText('0 extensions')).toBeNull()
+    expect((await screen.findByRole('link', { name: 'Sider' })).getAttribute('href')).toBe('/discoveries/demo-6')
+    expect(screen.getByText('2 extensions')).toBeTruthy()
+    expect(within(table()).getByText('demo-extension-id')).toBeTruthy()
+    expect(within(table()).getByText('Not reported')).toBeTruthy()
+    expect(table().textContent).not.toMatch(/untyped-sample|catalog-only/)
+    await act(async () => { await queries.invalidateQueries() })
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText('2 extensions')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('0 extensions')).toBeTruthy()
+    expect(screen.getByText('No AI browser extensions detected')).toBeTruthy()
   })
 
   it('switches views through the view parameter and drops stale parameters', async () => {
@@ -290,6 +315,28 @@ describe('extension inventory view', () => {
     expect(post).toHaveBeenCalledExactlyOnceWith('/exports/extension-inventory?format=csv&browser=chrome&enabled=true&search=sider&sort_by=last_seen_at&sort_order=desc', undefined, { responseType: 'blob' })
     expect(createObjectURL).toHaveBeenCalledOnce()
     expect(screen.queryByRole('button', { name: 'Confirm export' })).toBeNull()
+  })
+
+  it.each(['demo', 'another sign-in'])('discards a late inventory export after switching to %s', async target => {
+    let finish!: () => void
+    const post = vi.spyOn(client, 'post').mockImplementation(() => new Promise(resolve => {
+      finish = () => resolve({ data: new Blob(['live rows']), headers: {} })
+    }))
+    const download = vi.spyOn(downloads, 'downloadBlob').mockImplementation(() => undefined)
+    serve()
+    const { queries } = mount('/extensions?view=inventory')
+    await screen.findByText('Sider assistant')
+    fireEvent.click(screen.getByRole('button', { name: 'Export all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm export' }))
+    await waitFor(() => expect(post).toHaveBeenCalledOnce())
+
+    act(() => {
+      if (target === 'demo') useAuthStore.getState().enterDemo()
+      else useAuthStore.getState().login('new-csrf', analyst)
+    })
+    await act(async () => { finish() })
+    await waitFor(() => expect(queries.isMutating()).toBe(0))
+    expect(download).not.toHaveBeenCalled()
   })
 
   it('keeps a safe export file name from the server disposition', async () => {

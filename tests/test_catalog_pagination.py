@@ -1,11 +1,14 @@
 """Catalog pagination preserves every matching item across a display-name tie."""
 
-from fastapi import Response
+from fastapi import FastAPI, Response
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import ARRAY
 
-from shadai.api.catalog import list_catalog
+from shadai.api.catalog import list_catalog, router
+from shadai.database import get_postgres_session
 from shadai.models.catalog import CatalogItemORM
+from shadai.security.auth import get_current_user
 
 
 async def test_catalog_tie_across_page_limit(identity_sessions, monkeypatch):
@@ -32,3 +35,16 @@ async def test_catalog_tie_across_page_limit(identity_sessions, monkeypatch):
             )
             assert response.headers["X-Total-Count"] == "101"
             assert [row.catalog_item_id for row in rows] == expected
+
+        # A network page can ask for labels on opposite sides of the pagination boundary.
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[get_current_user] = lambda: object()
+        app.dependency_overrides[get_postgres_session] = lambda: session
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            params = {"ids": ["b", "b", "off", "missing", "z-01"], "page_size": 20}
+            found = await client.get("/api/v1/catalog", params=params)
+            assert found.status_code == 200 and found.headers["X-Total-Count"] == "2"
+            assert [row["catalog_item_id"] for row in found.json()] == ["z-01", "b"]
+            rejected = await client.get("/api/v1/catalog", params={"ids": ["b"] * 101})
+            assert rejected.status_code == 422

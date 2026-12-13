@@ -359,6 +359,9 @@ async def get_detection_events(
         raise HTTPException(status_code=404, detail="Detection not found")
 
     catalog_item_id = row[0]
+    if not catalog_item_id:
+        # Unattributed events do not belong to every discovery without a catalog link.
+        return {"items": [], "total": 0, "page": page, "page_size": page_size}
     ch = get_clickhouse()
     offset = (page - 1) * page_size
 
@@ -368,7 +371,7 @@ async def get_detection_events(
         SELECT * FROM (
             SELECT * FROM events WHERE catalog_match_id = %(cid)s AND tenant_id = %(tenant)s
             ORDER BY normalized_at DESC LIMIT 1 BY event_id
-        ) ORDER BY timestamp DESC LIMIT %(limit)s OFFSET %(offset)s
+        ) ORDER BY timestamp DESC, event_id DESC LIMIT %(limit)s OFFSET %(offset)s
         """,
         {"cid": catalog_item_id, "tenant": get_config().tenant_id, "limit": page_size, "offset": offset},
     )

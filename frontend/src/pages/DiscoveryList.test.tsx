@@ -72,6 +72,25 @@ describe('audited export of every matching discovery', () => {
     expect(createObjectURL).toHaveBeenCalledOnce()
     expect(screen.queryByRole('button', { name: 'Confirm export' })).toBeNull()
   })
+  it.each(['sign-out', 'unmount', 'cancel'])('discards a late discovery export after %s', async action => {
+    let finish!: () => void
+    const post = vi.spyOn(client, 'post').mockImplementation(() => new Promise(resolve => {
+      finish = () => resolve({ data: new Blob(['live rows']), headers: {} })
+    }))
+    const download = vi.spyOn(downloads, 'downloadBlob').mockImplementation(() => undefined)
+    const { queries, unmount } = renderList('analyst')
+    await screen.findByText('7 results')
+    fireEvent.click(screen.getByRole('button', { name: 'Export all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm export' }))
+    await waitFor(() => expect(post).toHaveBeenCalledOnce())
+
+    if (action === 'sign-out') act(() => useAuthStore.getState().logout())
+    else if (action === 'unmount') unmount()
+    else fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await act(async () => { finish() })
+    await waitFor(() => expect(queries.isMutating()).toBe(0))
+    expect(download).not.toHaveBeenCalled()
+  })
   it('exports matching synthetic discoveries in the demo and records the export', () => {
     resetDemo()
     const csv = demoRequest('post', '/exports/detections?format=csv&risk_level=high,critical') as string

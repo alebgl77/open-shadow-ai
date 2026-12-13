@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from queue_fakes import admission_fake
+from test_evidence_privacy import evidence_sessions as evidence_sessions
 
 from shadai.api import ingestion
 from shadai.api.ingestion import prepare_event
@@ -23,29 +24,6 @@ from shadai.parsers.proxy.fortigate import FortiGateWebFilterParser
 from shadai.workers.ingest import EventProcessor
 
 SECRET_PATH = "/chat/conversation/6f1c?access_token=very-secret"
-
-
-class Session:
-    """Receipt store for one worker transaction."""
-
-    def __init__(self):
-        self.receipts = set()
-        self.execute = AsyncMock()
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *args):
-        pass
-
-    def begin(self):
-        return self
-
-    async def get(self, model, key):
-        return key in self.receipts
-
-    def add(self, receipt):
-        self.receipts.add(receipt.event_id)
 
 
 ITEMS = [
@@ -142,12 +120,11 @@ async def test_syslog_collector_matches_a_fortigate_line_before_discarding_its_p
 
 
 @pytest.mark.parametrize(("upstream", "expected"), [("huggingchat", "huggingchat"), ("retired-item", "huggingface")])
-async def test_worker_keeps_an_active_boundary_match_and_recomputes_a_stale_one(upstream, expected):
+async def test_worker_keeps_an_active_boundary_match_and_recomputes_a_stale_one(upstream, expected, evidence_sessions):
     rows = []
     redis = admission_fake(AsyncMock())
-    session = Session()
     clickhouse = SimpleNamespace(execute=lambda query, values: rows.extend(values))
-    processor = EventProcessor(redis, clickhouse, lambda: session, CatalogMatcher(index()))
+    processor = EventProcessor(redis, clickhouse, evidence_sessions, CatalogMatcher(index()))
     event = CanonicalEvent(
         tenant_id="test-org",
         source_type="proxy",

@@ -17,42 +17,6 @@ from shadai.workers.ingest import EventProcessor
 from shadai.workers.streams import RECORD_RETRY, StreamConsumer
 
 
-class Transaction:
-    def __init__(self, session):
-        self.session = session
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, error, *args):
-        if error is None:
-            self.session.receipts.update(self.session.pending)
-        self.session.pending.clear()
-
-
-class Session:
-    """Receipts only: the events below are never browser inventory, which needs the real tables."""
-
-    def __init__(self):
-        self.receipts, self.pending = set(), set()
-        self.execute = AsyncMock()
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *args):
-        pass
-
-    def begin(self):
-        return Transaction(self)
-
-    async def get(self, model, key):
-        return key in self.receipts
-
-    def add(self, receipt):
-        self.pending.add(receipt.event_id)
-
-
 async def test_reclaims_pending_before_reading_new():
     redis = AsyncMock()
     redis.xgroup_createconsumer.return_value = 1
@@ -94,7 +58,7 @@ async def test_deadletter_failure_keeps_pending():
     redis.xack.assert_not_called()
 
 
-async def test_persist_enqueue_commit_ack_order_and_idempotency():
+async def test_persist_enqueue_commit_ack_order_and_idempotency(evidence_sessions):
     calls = []
     redis = AsyncMock()
     redis.hgetall.return_value = {}
@@ -105,56 +69,57 @@ async def test_persist_enqueue_commit_ack_order_and_idempotency():
         calls.append("ack")
         return 1
     redis.eval.side_effect = evaluate
-    session = Session()
     ch = SimpleNamespace(execute=lambda *args: calls.append("persist"))
     item = CatalogItemRead(
         catalog_item_id="openai", canonical_name="OpenAI", category="ai_platform", domains=["openai.com"]
     )
-    processor = EventProcessor(redis, ch, lambda: session, CatalogMatcher(build_catalog_index([item])))
+    processor = EventProcessor(redis, ch, evidence_sessions, CatalogMatcher(build_catalog_index([item])))
     event = CanonicalEvent(tenant_id="test-org", domain="openai.com")
     data = {"data": event.model_dump_json()}
     consumer = StreamConsumer(redis, "ingest_group", "w", ["events:dns"])
     await consumer.process("events:dns", "1-0", data, processor)
     await consumer.process("events:dns", "2-0", data, processor)
     assert calls == ["persist", "enqueue", "ack", "ack"]
-    assert event.event_id in session.receipts
+    async with evidence_sessions() as session:
+        assert await session.get(IngestReceiptORM, event.event_id) is not None
 
 
-async def test_enqueue_failure_does_not_commit_receipt_or_ack():
+async def test_enqueue_failure_does_not_commit_receipt_or_ack(evidence_sessions):
     redis = AsyncMock()
     redis.hgetall.return_value = {}
     redis.incr.return_value = 1
     redis.eval.return_value = [1, 0]
     redis.eval.side_effect = lambda script, *args: ["denied", "full"] if script == QUEUE_ADMIT else [1, 0]
-    session = Session()
     item = CatalogItemRead(catalog_item_id="x", canonical_name="x", category="ai", domains=["ai.test"])
     processor = EventProcessor(
-        redis, SimpleNamespace(execute=lambda *args: None), lambda: session, CatalogMatcher(build_catalog_index([item]))
+        redis, SimpleNamespace(execute=lambda *args: None), evidence_sessions,
+        CatalogMatcher(build_catalog_index([item])),
     )
     event = CanonicalEvent(tenant_id="test-org", domain="ai.test")
     consumer = StreamConsumer(redis, "ingest_group", "w", ["events:dns"])
     await consumer.process("events:dns", "1-0", {"data": event.model_dump_json()}, processor)
-    assert not session.receipts
+    async with evidence_sessions() as session:
+        assert await session.get(IngestReceiptORM, event.event_id) is None
     redis.xack.assert_not_called()
 
 
-async def test_clickhouse_failure_never_enqueues_or_acks():
+async def test_clickhouse_failure_never_enqueues_or_acks(evidence_sessions):
     redis = AsyncMock()
     redis.hgetall.return_value = {}
     redis.incr.return_value = 1
     redis.eval.return_value = [1, 0]
-    session = Session()
 
     def fail(*args):
         raise RuntimeError()
 
     processor = EventProcessor(
-        redis, SimpleNamespace(execute=fail), lambda: session, CatalogMatcher(build_catalog_index([]))
+        redis, SimpleNamespace(execute=fail), evidence_sessions, CatalogMatcher(build_catalog_index([]))
     )
     event = CanonicalEvent(tenant_id="test-org")
     consumer = StreamConsumer(redis, "ingest_group", "w", ["events:dns"])
     await consumer.process("events:dns", "1-0", {"data": event.model_dump_json()}, processor)
-    assert not session.receipts
+    async with evidence_sessions() as session:
+        assert await session.get(IngestReceiptORM, event.event_id) is None
     redis.xadd.assert_not_called()
     redis.xack.assert_not_called()
 
@@ -204,7 +169,7 @@ async def test_empty_catalog_never_consumes_queued_work(monkeypatch):
     engine = SimpleNamespace(dispose=AsyncMock())
     ch = SimpleNamespace(disconnect=lambda: None)
     consumer = AsyncMock()
-    session = Session()
+    session = AsyncMock()
     monkeypatch.setattr("shadai.workers.ingest.aioredis.from_url", lambda *a, **k: redis)
     monkeypatch.setattr("shadai.workers.ingest.create_async_engine", lambda *a, **k: engine)
     monkeypatch.setattr("shadai.workers.ingest.async_sessionmaker", lambda *a, **k: lambda: session)

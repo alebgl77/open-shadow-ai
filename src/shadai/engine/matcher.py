@@ -10,10 +10,12 @@ Improvements over v1:
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from pydantic import BaseModel
 
 from shadai.engine.catalog_loader import CatalogIndex
-from shadai.models.event import CanonicalEvent
+from shadai.models.event import CanonicalEvent, network_hostname
 
 
 class CatalogMatch(BaseModel):
@@ -72,20 +74,33 @@ def _domain_parents(domain: str) -> list[str]:
     return parents
 
 
-def _event_hosts(event: CanonicalEvent) -> frozenset[str]:
-    hosts = set()
-    for value in (event.url_host, event.domain, event.sni):
-        host = value.lower().rstrip(".")
-        name, colon, port = host.rpartition(":")
-        hosts.add(name if colon and port.isdigit() and ":" not in name else host)
-    return frozenset(hosts - {""})
+def _url_hostname(value: str) -> str:
+    """Only the HTTP host may carry a port. Never interpret credentials or URLs as DNS labels."""
+    host, colon, port = value.partition(":")
+    if colon and not (len(port) <= 5 and port.isascii() and port.isdigit() and 1 <= int(port) <= 65535):
+        return ""
+    try:
+        return network_hostname(host)
+    except ValueError:
+        return ""
 
 
-def _in_scope(scope: tuple[str, ...] | None, hosts: frozenset[str]) -> bool:
+def _event_hosts(event: CanonicalEvent) -> dict[str, str]:
+    """Map lookup keys to original observations, in URL, DNS, SNI priority order."""
+    hosts = {}
+    if event.url_host and (host := _url_hostname(event.url_host)):
+        hosts[host] = event.url_host
+    for value in (event.domain, event.sni):
+        if value and ":" not in value and "@" not in value and (name := value.rstrip(".")):
+            hosts.setdefault(name.lower(), value)
+    return hosts
+
+
+def _in_scope(scope: tuple[str, ...] | None, hosts: Collection[str]) -> bool:
     return scope is None or any(host == allowed or host.endswith("." + allowed) for host in hosts for allowed in scope)
 
 
-def _pattern_matches(entries: list, value: str, hosts: frozenset[str] = frozenset()) -> list[tuple[str, str]]:
+def _pattern_matches(entries: list, value: str, hosts: Collection[str] = ()) -> list[tuple[str, str]]:
     """(item, catalog pattern) for the most specific in-scope match; entries are sorted by specificity."""
     best, found = None, set()
     for entry in entries:
@@ -202,10 +217,7 @@ class CatalogMatcher:
         # 7. Domain match with subdomain fallback (most specific parent first)
         is_proxy = event.source_type == "proxy"
         is_network_host = event.source_type == "network" and event.protocol != "DNS"
-        for domain_field in [event.url_host, event.domain, event.sni]:
-            if not domain_field:
-                continue
-            domain_lower = domain_field.lower().rstrip(".")
+        for domain_lower, domain_field in hosts.items():
             if owners := self._index.domain_index.get(domain_lower):
                 key = "domain_proxy" if is_proxy else "domain_network" if is_network_host else "domain_dns"
                 confidence = SIGNAL_CONFIDENCE[key]

@@ -39,14 +39,7 @@ pytestmark = [
 ]
 
 
-async def test_live_migration_catalog_ingestion_concurrency_and_reclaim(queue_redis):
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True, capture_output=True, text=True)
-    config = load_config()
-    get_config.cache_clear()
-    engine = create_async_engine(config.database.postgres_url, pool_pre_ping=True)
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
-    redis = queue_redis
-    ch = init_clickhouse(config.database)
+async def _prepare_event_store(ch):
     # Execute the same fresh-install schema files as container initialization.
     for path in (
         "docker/clickhouse-init/001_create_database.sql",
@@ -56,6 +49,89 @@ async def test_live_migration_catalog_ingestion_concurrency_and_reclaim(queue_re
         for statement in Path(path).read_text().split(";"):
             if statement.strip():
                 await asyncio.to_thread(ch.execute, statement)
+
+
+async def test_live_dashboard_evidence_counts_retries_once_and_limits_only_models(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from shadai.api import dashboard
+
+    end = datetime.now(UTC).replace(microsecond=750000)
+    start = end - timedelta(days=1)
+    tick = timedelta(milliseconds=1)
+    tenant = f"evidence-{uuid4().hex}"
+    other = f"{tenant}-other"
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return end
+
+    monkeypatch.setattr(dashboard, "datetime", Clock)
+    monkeypatch.setattr(dashboard, "get_config", lambda: SimpleNamespace(tenant_id=tenant))
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(all=lambda: [("tool", "ai_platform")])
+    observations = [
+        CanonicalEvent(tenant_id=tenant, timestamp=start),
+        CanonicalEvent(tenant_id=tenant, timestamp=start - tick),
+        CanonicalEvent(tenant_id=tenant, timestamp=end + tick),
+        CanonicalEvent(tenant_id=other, timestamp=end),
+    ]
+    # One extra occurrence puts the last lexical model first. The tied remainder sorts by name.
+    usage = [
+        CanonicalEvent(
+            tenant_id=tenant, timestamp=end, normalized_at=end, source_type="instrumented", evidence_type="usage",
+            provider="vendor", model=f"model-{index:03}", model_provenance="instrumented", catalog_match_id="tool",
+            user_id="one", username=f"alias-{index}", hostname="device", measurement_provenance="instrumented",
+            input_tokens=1, cost_usd=0.0,
+        )
+        for index in [*range(101), 100]
+    ]
+    older = usage[0].model_copy(update={"normalized_at": end - tick, "input_tokens": 500, "cost_usd": 10.0})
+    values = [event.to_clickhouse_dict() for event in [*observations, older, *usage]]
+    ch = init_clickhouse(load_config().database)
+    try:
+        await _prepare_event_store(ch)
+        empty = await dashboard.get_evidence(1, None, session)
+        assert empty["total_events"] == 0 and empty["models"] == [] and empty["measurement"]["cost_usd"] is None
+        session.execute.assert_not_awaited()
+        columns = ", ".join(values[0])
+        await asyncio.to_thread(ch.execute, f"INSERT INTO events ({columns}) VALUES", values)
+        result = await dashboard.get_evidence(1, None, session)
+        assert result["total_events"] == 103
+        assert result["unique_users"] == result["unique_devices"] == 1
+        assert result["by_source"] == [
+            {"source_type": "dns", "evidence_type": "observation", "events": 1},
+            {"source_type": "instrumented", "evidence_type": "usage", "events": 102},
+        ]
+        assert result["by_category"] == [
+            {"category": "ai_platform", "events": 102}, {"category": "unmatched", "events": 1},
+        ]
+        assert result["measurement"] == {
+            "model_known_events": 102, "tokens_reported_events": 102, "cost_reported_events": 102,
+            "input_tokens": 102, "output_tokens": None, "cost_usd": 0.0,
+        }
+        assert [row["model"] for row in result["models"]] == ["model-100", *(f"model-{i:03}" for i in range(99))]
+        assert result["models"][0]["events"] == 2
+    finally:
+        await asyncio.to_thread(
+            ch.execute, "ALTER TABLE events DELETE WHERE tenant_id IN %(ids)s SETTINGS mutations_sync=1",
+            {"ids": (tenant, other)},
+        )
+        ch.disconnect()
+
+
+async def test_live_migration_catalog_ingestion_concurrency_and_reclaim(queue_redis):
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True, capture_output=True, text=True)
+    config = load_config()
+    get_config.cache_clear()
+    engine = create_async_engine(config.database.postgres_url, pool_pre_ping=True)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    redis = queue_redis
+    ch = init_clickhouse(config.database)
+    await _prepare_event_store(ch)
     unique = uuid4().hex
     item_id, domain = "test-" + unique, unique + ".example.test"
     stream, group = "events:dns", "ingest_group"
