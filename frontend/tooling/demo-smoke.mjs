@@ -92,8 +92,15 @@ async function exercise(browser, origin, [locale, title, confidence, risk], widt
     await sort.getByRole('button').click()
     await expect(sort).toHaveAttribute('aria-sort', 'ascending')
     await expect(table.getByRole('rowheader')).toHaveText(['vLLM', 'Perplexity', 'Ollama'])
-    await checkDiscoveryWidth(table, label)
+  } else {
+    // At desktop width the short tool names and score badges in the demo fit on one line.
+    const wrapped = await table.locator('tbody a, tbody .inline-flex, tbody .badge').evaluateAll(nodes =>
+      nodes.filter(node => node.getClientRects().length > 1
+        || node.getBoundingClientRect().height >= 2 * parseFloat(getComputedStyle(node).lineHeight))
+        .map(node => node.textContent))
+    expect(wrapped, label + ' wrapped names or badges').toEqual([])
   }
+  await checkDiscoveryWidth(table, label)
   await checkLayout(page, 'discoveries-' + label)
 
   await table.getByRole('link', { name: 'Perplexity', exact: true }).click()

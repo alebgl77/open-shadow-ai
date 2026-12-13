@@ -332,7 +332,7 @@ export default function DiscoveryList() {
                 )}
                 {data?.items.map((d) => (
                   <tr key={d.detection_id} role="row" className={clsx(
-                    'data-row cursor-pointer group [&>*]:min-w-0 [&>*]:whitespace-normal [&>*]:[overflow-wrap:anywhere]',
+                    'data-row cursor-pointer group @max-5xl:[&>*]:min-w-0 @max-5xl:[&>*]:whitespace-normal @max-5xl:[&>*]:[overflow-wrap:anywhere]',
                     '@max-5xl:grid @max-5xl:grid-cols-[auto_minmax(0,1fr)_auto] @max-5xl:items-center @max-5xl:gap-2.5 @max-5xl:p-4',
                     '@5xl:[&>*]:p-3',
                   )} onClick={event => {
@@ -345,7 +345,7 @@ export default function DiscoveryList() {
                           className="rounded-sm bg-surface-900 border-surface-600 @max-5xl:size-5" />
                       </label>
                     </td>
-                    <th role="rowheader" scope="row" className="text-left font-normal">
+                    <th role="rowheader" scope="row" className="text-left font-normal @5xl:max-w-48 @5xl:[overflow-wrap:break-word]">
                       <Link to={`/discoveries/${d.detection_id}`} state={detailState} aria-disabled={actionsDisabled || undefined}
                         onClick={e => { e.stopPropagation(); if (actionsDisabled) e.preventDefault() }}
                         className="font-medium text-slate-100 group-hover:text-accent transition-colors @max-5xl:text-base @max-5xl:text-accent @max-5xl:underline @max-5xl:underline-offset-4">{d.entity_name}</Link>
