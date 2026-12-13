@@ -1,4 +1,4 @@
-# Maintained recipe 6: install only the reviewed and signed native Alpine packages.
+# Maintained recipe 7: install only the reviewed and signed native Alpine packages.
 FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS packages
 ARG TARGETARCH
 RUN case "$TARGETARCH" in \
@@ -20,7 +20,7 @@ FROM clickhouse/clickhouse-server:25.8.33.6-alpine@sha256:87e0a5b72f5465b18eacca
 RUN --mount=type=bind,from=packages,source=/packages,target=/packages,ro \
     apk add --no-network /packages/libcrypto3.apk /packages/libssl3.apk /packages/zlib.apk /packages/musl.apk /packages/musl-utils.apk /packages/busybox.apk /packages/busybox-binsh.apk /packages/ssl_client.apk \
     && apk info -e 'libcrypto3=3.5.10-r0' 'libssl3=3.5.10-r0' 'zlib=1.4-r0' 'musl=1.2.6-r3' 'musl-utils=1.2.6-r3' 'busybox=1.37.0-r32' 'busybox-binsh=1.37.0-r32' 'ssl_client=1.37.0-r32'
-LABEL io.shadai.maintenance.recipe="6" \
+LABEL io.shadai.maintenance.recipe="7" \
       io.shadai.maintenance.component="openssl" \
       io.shadai.maintenance.openssl="3.5.10-r0" \
       io.shadai.maintenance.busybox="1.37.0-r32" \

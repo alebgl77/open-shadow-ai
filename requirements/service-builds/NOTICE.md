@@ -1,4 +1,4 @@
-# Maintained service recipe 6
+# Maintained service recipe 7
 
 These recipes use PostgreSQL 16.16, Redis 7.4.11, ClickHouse 25.8.33.6,
 gosu 1.19, node_exporter 1.12.1 and Prometheus 3.15.0. They replace the final
@@ -20,6 +20,12 @@ downloads are disabled. `go.mod`, `go.sum` and `modules.txt` fix the module
 graph. Go verifies downloads through `proxy.golang.org` and `sum.golang.org`,
 verifies the module cache, checks the complete selected graph and builds with
 `-mod=readonly`, `CGO_ENABLED=0`, `-trimpath` and `-buildvcs=false`.
+
+Recipe 7 updates the Prometheus OpenTelemetry Go SDK and trace API to 1.47.0.
+The core API, metric API and metric SDK also move to 1.47.0. The core API
+now imports the log API, pinned as an indirect dependency at 1.47.0.
+The OTLP exporters stay at 1.46.0. The compiler, publisher sources,
+Alpine packages and the other two Go module graphs are unchanged.
 
 Recipe 6 uses Go 1.27.5 and refreshes the Alpine packages after older
 revisions left the public repositories. The node_exporter and Prometheus

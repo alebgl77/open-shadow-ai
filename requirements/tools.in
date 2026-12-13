@@ -1,3 +1,5 @@
 # Maintenance/CI tools only; never installed into a runtime image.
 uv==0.13.4
 pip-audit==2.10.1
+# Keep the file cache used by pip-audit on the patched lock implementation.
+filelock>=4.5.3

@@ -1,4 +1,4 @@
-# Maintained recipe 6: pinned release source, toolchain and readonly module graph.
+# Maintained recipe 7: pinned release source, toolchain and readonly module graph.
 FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOENV=off GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOFLAGS=-mod=readonly GOTELEMETRY=off
@@ -36,9 +36,9 @@ COPY --from=build /out/gosu /usr/local/bin/gosu
 COPY --from=build /src/LICENSE /usr/local/share/licenses/shadai/gosu/LICENSE
 COPY --from=build /usr/local/go/LICENSE /usr/local/share/licenses/shadai/gosu/GO-LICENSE
 COPY --from=build /out/GO-MODULES.txt /out/THIRD-PARTY-NOTICES.txt /usr/local/share/licenses/shadai/gosu/
-LABEL io.shadai.maintenance.recipe="6" \
+LABEL io.shadai.maintenance.recipe="7" \
       io.shadai.maintenance.component="gosu" \
-      io.shadai.maintenance.version="1.19-shadai.6" \
+      io.shadai.maintenance.version="1.19-shadai.7" \
       io.shadai.maintenance.source="6456aaa0f3c854d199d0f037f068eb97515b7513" \
       io.shadai.maintenance.toolchain="go1.27.5" \
       io.shadai.maintenance.openssl="3.5.10-r0" \
