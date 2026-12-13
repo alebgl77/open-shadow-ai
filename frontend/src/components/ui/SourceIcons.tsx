@@ -23,7 +23,7 @@ export default function SourceIcons({ sources }: Props) {
   const { enumLabel } = useI18n()
 
   return (
-    <div className="flex gap-1">
+    <div className="flex flex-wrap gap-1">
       {sources.map((s) => (
         <span
           key={s}

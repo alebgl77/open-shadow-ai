@@ -7,9 +7,9 @@ import { preview } from 'vite'
 const output = process.argv[2]
 if (output) await mkdir(output, { recursive: true })
 const locales = [
-  ['en', 'Discoveries', 'Confidence'],
-  ['fr', 'Découvertes', 'Confiance'],
-  ['zh-CN', '发现', '置信度'],
+  ['en', 'Discoveries', 'Confidence', 'Risk'],
+  ['fr', 'Découvertes', 'Confiance', 'Risque'],
+  ['zh-CN', '发现', '置信度', '风险'],
 ]
 
 async function checkLayout(page, name) {
@@ -27,7 +27,14 @@ async function checkLayout(page, name) {
   expect(overflow, name + ' horizontal overflow').toEqual([])
 }
 
-async function exercise(browser, origin, [locale, title, confidence], width) {
+// A page can fit while its inner table still scrolls past risk and status.
+async function checkDiscoveryWidth(table, label) {
+  const overflow = await table.evaluate(el => [el, el.parentElement, ...el.rows]
+    .filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.tagName))
+  expect(overflow, label + ' discoveries').toEqual([])
+}
+
+async function exercise(browser, origin, [locale, title, confidence, risk], width) {
   const label = `${locale}-${width}`
   const page = await browser.newPage({ viewport: { width, height: width === 360 ? 800 : 1000 } })
   page.setDefaultTimeout(10_000)
@@ -63,11 +70,37 @@ async function exercise(browser, origin, [locale, title, confidence], width) {
   const table = main.getByRole('table', { name: title })
   const chatGPT = table.getByRole('link', { name: 'ChatGPT', exact: true })
   await expect(chatGPT).toBeVisible()
+  if (width === 360) await checkDiscoveryWidth(table, label)
   await main.locator('button[aria-controls="discovery-filters"]').click()
   await main.getByRole('combobox', { name: confidence, exact: true }).selectOption('high')
   await expect(page).toHaveURL(/\/discoveries\?[^#]*\bconfidence_level=high(?:&|$)/)
   await expect(chatGPT).toHaveCount(0)
   await expect(table.getByRole('link', { name: 'Ollama', exact: true })).toBeVisible()
+  if (width === 360) {
+    await main.locator('button[aria-controls="discovery-filters"]').click()
+    const row = table.getByRole('row').filter({ hasText: 'Ollama' })
+    await row.getByRole('checkbox').check()
+    await expect(table.getByRole('columnheader').getByRole('checkbox')).toBeChecked({ indeterminate: true })
+    const sort = table.getByRole('columnheader', { name: risk, exact: true })
+    await sort.getByRole('button').click()
+    await expect(sort).toHaveAttribute('aria-sort', 'descending')
+    await expect(page).toHaveURL(/\/discoveries\?[^#]*\bconfidence_level=high(?:&|$)/)
+    await expect(table).toHaveAttribute('aria-busy', 'false')
+    await expect(row.getByRole('checkbox')).not.toBeChecked()
+    await expect(row.getByText(risk, { exact: true })).toBeVisible()
+    // The initial recency order happens to match descending risk on these fixtures.
+    await sort.getByRole('button').click()
+    await expect(sort).toHaveAttribute('aria-sort', 'ascending')
+    await expect(table.getByRole('rowheader')).toHaveText(['vLLM', 'Perplexity', 'Ollama'])
+  } else {
+    // At desktop width the short tool names and score badges in the demo fit on one line.
+    const wrapped = await table.locator('tbody a, tbody .inline-flex, tbody .badge').evaluateAll(nodes =>
+      nodes.filter(node => node.getClientRects().length > 1
+        || node.getBoundingClientRect().height >= 2 * parseFloat(getComputedStyle(node).lineHeight))
+        .map(node => node.textContent))
+    expect(wrapped, label + ' wrapped names or badges').toEqual([])
+  }
+  await checkDiscoveryWidth(table, label)
   await checkLayout(page, 'discoveries-' + label)
 
   await table.getByRole('link', { name: 'Perplexity', exact: true }).click()

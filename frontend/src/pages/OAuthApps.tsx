@@ -91,7 +91,9 @@ export default function OAuthApps() {
       {reviewCount > 0 && (
         <div className="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
           <ShieldAlert aria-hidden="true" className="size-4 shrink-0" />
-          {tr('{count} OAuth app(s) with sensitive scopes require review', { count: formatNumber(reviewCount) })}
+          {tr(reviewCount === 1
+            ? '{count} OAuth app with sensitive scopes requires review'
+            : '{count} OAuth apps with sensitive scopes require review', { count: formatNumber(reviewCount) })}
         </div>
       )}
       {query.isError && !query.isRefetching ? <div role="alert"><ErrorAlert onRetry={() => query.refetch()} /></div>

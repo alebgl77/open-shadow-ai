@@ -68,6 +68,12 @@ it('requires both local sources and hides a cached partial result until the fail
   expect(screen.getByText('2 tools')).toBeTruthy()
 })
 
+it('pluralizes the review warning for multiple OAuth apps with sensitive scopes', async () => {
+  vi.spyOn(client, 'get').mockResolvedValueOnce(page(app, { ...app, detection_id: 'a2', entity_name: 'Calendar integration' }))
+  mount(OAuthApps)
+  expect(await screen.findByText('2 OAuth apps with sensitive scopes require review')).toBeTruthy()
+})
+
 it('withdraws OAuth rows, count and scope warning on refetch failure and accepts a verified zero on retry', async () => {
   vi.spyOn(client, 'get')
     .mockResolvedValueOnce(page(app, { ...app, detection_id: 'a2', entity_name: 'Other risk', evidence_bundle: {} },
@@ -80,16 +86,17 @@ it('withdraws OAuth rows, count and scope warning on refetch failure and accepts
   expect(within(table).getAllByRole('columnheader')).toHaveLength(7)
   expect(within(table).getByRole('link', { name: 'Mail integration' }).getAttribute('href')).toBe('/discoveries/a1')
   expect(screen.getByText('3 apps discovered')).toBeTruthy()
-  expect(screen.getByText('1 OAuth app(s) with sensitive scopes require review')).toBeTruthy()
+  expect(screen.getByText('1 OAuth app with sensitive scopes requires review')).toBeTruthy()
 
   await act(async () => { await queries.invalidateQueries() })
   await screen.findByRole('alert')
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.queryByText(/apps discovered/)).toBeNull()
-  expect(screen.queryByText(/sensitive scopes require review/)).toBeNull()
+  expect(screen.queryByText(/with sensitive scopes/)).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('0 apps discovered')).toBeTruthy()
   expect(screen.getByText('No OAuth AI apps discovered')).toBeTruthy()
+  expect(screen.queryByText(/with sensitive scopes/)).toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
 })

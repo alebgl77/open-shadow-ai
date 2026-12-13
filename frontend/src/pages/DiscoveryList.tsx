@@ -1,5 +1,5 @@
 import { useI18n } from '@/i18n'
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
@@ -32,6 +32,17 @@ class BulkUpdateError extends Error {
   constructor(readonly failed: number, readonly total: number) {
     super('Bulk update failed')
   }
+}
+
+// On narrow tables the column headers double as sort controls. Keep the labels
+// next to their values without repeating them for screen readers.
+function DiscoveryField({ label, children }: { label: string, children: ReactNode }) {
+  return (
+    <td role="cell" className="@max-5xl:col-span-full @max-5xl:flex @max-5xl:items-start @max-5xl:justify-between @max-5xl:gap-3">
+      <span aria-hidden="true" className="shrink-0 text-xs leading-5 text-slate-400 @5xl:hidden">{label}</span>
+      {children}
+    </td>
+  )
 }
 
 export default function DiscoveryList() {
@@ -156,9 +167,12 @@ export default function DiscoveryList() {
     const active = filters.sort_by === col
     const descending = filters.sort_order === 'desc'
     return (
-      <th scope="col" aria-sort={active ? (descending ? 'descending' : 'ascending') : undefined}
-        className="px-4 py-3 font-medium hover:text-slate-300 transition-colors select-none">
-        <button onClick={() => toggleSort(col)} className="flex items-center gap-1">
+      <th role="columnheader" scope="col" aria-sort={active ? (descending ? 'descending' : 'ascending') : undefined}
+        className="font-medium hover:text-slate-300 transition-colors select-none">
+        <button onClick={() => toggleSort(col)} className={clsx(
+          'flex items-center gap-1 @max-5xl:min-h-9 @max-5xl:rounded-lg @max-5xl:px-2.5',
+          active ? '@max-5xl:bg-accent/10 @max-5xl:text-accent' : '@max-5xl:bg-surface-700',
+        )}>
           {label}
           {active && (descending ? <ChevronDown aria-hidden="true" className="w-3 h-3 text-accent" /> : <ChevronUp aria-hidden="true" className="w-3 h-3 text-accent" />)}
         </button>
@@ -280,59 +294,72 @@ export default function DiscoveryList() {
 
       {!isLoading && !isError && (
         <div className="bg-surface-800 border border-surface-600/30 rounded-xl overflow-hidden">
-          <div className="relative overflow-x-auto">
-            <table aria-label={tr("Discoveries")} aria-busy={isFetching} className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-600/30 text-left text-xs text-slate-400 uppercase tracking-wider">
-                  <th className="px-4 py-3 w-10">
-                    <input aria-label={tr("Select visible discoveries")} disabled={actionsDisabled || !canEdit || bulkMutation.isPending || !visibleIds.size}
-                      ref={input => { if (input) input.indeterminate = selectedIds.size > 0 && selectedIds.size < visibleIds.size }}
-                      type="checkbox" checked={selectedIds.size === visibleIds.size && visibleIds.size > 0}
-                      onChange={toggleSelectAll} className="rounded-sm bg-surface-900 border-surface-600" />
+          <div className="@container overflow-x-auto">
+            <table role="table" aria-label={tr("Discoveries")} aria-busy={isFetching} className="w-full text-sm @max-5xl:block">
+              <thead role="rowgroup" className="@max-5xl:block">
+                <tr role="row" className={clsx(
+                  'border-b border-surface-600/30 text-left text-xs text-slate-400',
+                  '@max-5xl:flex @max-5xl:flex-wrap @max-5xl:gap-1.5 @max-5xl:p-3',
+                  '@5xl:uppercase @5xl:tracking-wider @5xl:[&>th]:p-3',
+                )}>
+                  <th role="columnheader" scope="col" className="@max-5xl:basis-full @5xl:w-10">
+                    <label className="inline-flex items-center gap-2 font-medium @max-5xl:min-h-9">
+                      <input aria-label={tr("Select visible discoveries")} disabled={actionsDisabled || !canEdit || bulkMutation.isPending || !visibleIds.size}
+                        ref={input => { if (input) input.indeterminate = selectedIds.size > 0 && selectedIds.size < visibleIds.size }}
+                        type="checkbox" checked={selectedIds.size === visibleIds.size && visibleIds.size > 0}
+                        onChange={toggleSelectAll} className="rounded-sm bg-surface-900 border-surface-600 @max-5xl:size-5" />
+                      <span aria-hidden="true" className="@5xl:hidden">{tr("Select visible discoveries")}</span>
+                    </label>
                   </th>
                   {sortHeader("entity_name", tr("AI Tool"))}
-                  <th className="px-4 py-3 font-medium">{tr("Type")}</th>
-                  <th className="px-4 py-3 font-medium">{tr("Classification")}</th>
+                  <th role="columnheader" scope="col" className="font-medium @max-5xl:sr-only">{tr("Type")}</th>
+                  <th role="columnheader" scope="col" className="font-medium @max-5xl:sr-only">{tr("Classification")}</th>
                   {sortHeader("confidence_score", tr("Confidence"))}
                   {sortHeader("risk_score", tr("Risk"))}
                   {sortHeader("impacted_users_count", tr("Users"))}
                   {sortHeader("last_seen_at", tr("Last Seen"))}
-                  <th className="px-4 py-3 font-medium">{tr("Status")}</th>
-                  <th className="px-4 py-3 font-medium">{tr("Sources")}</th>
+                  <th role="columnheader" scope="col" className="font-medium @max-5xl:sr-only">{tr("Status")}</th>
+                  <th role="columnheader" scope="col" className="font-medium @max-5xl:sr-only">{tr("Sources")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="@max-5xl:block">
                 {data && data.items.length === 0 && (
-                  <tr><td colSpan={10}>
+                  <tr role="row" className="@max-5xl:block"><td role="cell" colSpan={10} className="whitespace-normal @max-5xl:block">
                     <EmptyState icon={Search}
                       title={hasScope ? tr("No results match your filters") : tr("No AI tools discovered yet")}
                       description={hasScope ? tr("Try adjusting your filter criteria.") : tr("Review source coverage and ingestion to start collecting evidence.")} />
                   </td></tr>
                 )}
                 {data?.items.map((d) => (
-                  <tr key={d.detection_id} className="data-row cursor-pointer group" onClick={event => {
+                  <tr key={d.detection_id} role="row" className={clsx(
+                    'data-row cursor-pointer group @max-5xl:[&>*]:min-w-0 @max-5xl:[&>*]:whitespace-normal @max-5xl:[&>*]:[overflow-wrap:anywhere]',
+                    '@max-5xl:grid @max-5xl:grid-cols-[auto_minmax(0,1fr)_auto] @max-5xl:items-center @max-5xl:gap-2.5 @max-5xl:p-4',
+                    '@5xl:[&>*]:p-3',
+                  )} onClick={event => {
                     if (actionsDisabled || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
                     navigate(`/discoveries/${d.detection_id}`, { state: detailState })
                   }}>
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <input aria-label={tr("Select {name}", { name: d.entity_name })} disabled={actionsDisabled || !canEdit || bulkMutation.isPending} type="checkbox" checked={selectedIds.has(d.detection_id)} onChange={() => toggleSelect(d.detection_id)}
-                        className="rounded-sm bg-surface-900 border-surface-600" />
+                    <td role="cell" onClick={(e) => e.stopPropagation()}>
+                      <label className="flex items-center justify-center @max-5xl:-mx-2 @max-5xl:size-9">
+                        <input aria-label={tr("Select {name}", { name: d.entity_name })} disabled={actionsDisabled || !canEdit || bulkMutation.isPending} type="checkbox" checked={selectedIds.has(d.detection_id)} onChange={() => toggleSelect(d.detection_id)}
+                          className="rounded-sm bg-surface-900 border-surface-600 @max-5xl:size-5" />
+                      </label>
                     </td>
-                    <td className="px-4 py-3">
+                    <th role="rowheader" scope="row" className="text-left font-normal @5xl:max-w-48 @5xl:[overflow-wrap:break-word]">
                       <Link to={`/discoveries/${d.detection_id}`} state={detailState} aria-disabled={actionsDisabled || undefined}
                         onClick={e => { e.stopPropagation(); if (actionsDisabled) e.preventDefault() }}
-                        className="font-medium text-slate-100 group-hover:text-accent transition-colors">{d.entity_name}</Link>
-                    </td>
-                    <td className="px-4 py-3"><EntityTypeBadge entityType={d.entity_type} showLabel={false} /></td>
-                    <td className="px-4 py-3"><div className="flex flex-wrap gap-1"><ClassificationBadge classification={d.classification} /><ApprovalBadge status={d.governance_status} /></div></td>
-                    <td className="px-4 py-3"><ConfidenceBadge level={d.confidence_level} score={d.confidence_score} showScore /></td>
-                    <td className="px-4 py-3"><RiskBadge stale={d.risk_score_stale} level={d.risk_level} score={d.risk_score} showScore /></td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-400">{formatNumber(d.impacted_users_count)}</td>
-                    <td className="px-4 py-3 text-xs text-slate-400">
-                      {relativeTime(d.last_seen_at)}
-                    </td>
-                    <td className="px-4 py-3"><StatusBadge status={d.analyst_status} /></td>
-                    <td className="px-4 py-3"><SourceIcons sources={d.source_types} /></td>
+                        className="font-medium text-slate-100 group-hover:text-accent transition-colors @max-5xl:text-base @max-5xl:text-accent @max-5xl:underline @max-5xl:underline-offset-4">{d.entity_name}</Link>
+                    </th>
+                    <td role="cell" className="@max-5xl:max-w-32"><EntityTypeBadge entityType={d.entity_type} /></td>
+                    <DiscoveryField label={tr("Classification")}>
+                      <div className="flex flex-wrap gap-1 @max-5xl:justify-end"><ClassificationBadge classification={d.classification} /><ApprovalBadge status={d.governance_status} /></div>
+                    </DiscoveryField>
+                    <DiscoveryField label={tr("Confidence")}><ConfidenceBadge level={d.confidence_level} score={d.confidence_score} showScore /></DiscoveryField>
+                    <DiscoveryField label={tr("Risk")}><RiskBadge stale={d.risk_score_stale} level={d.risk_level} score={d.risk_score} showScore /></DiscoveryField>
+                    <DiscoveryField label={tr("Users")}><span className="font-mono text-xs">{formatNumber(d.impacted_users_count)}</span></DiscoveryField>
+                    <DiscoveryField label={tr("Last Seen")}><span className="text-xs">{relativeTime(d.last_seen_at)}</span></DiscoveryField>
+                    <DiscoveryField label={tr("Status")}><StatusBadge status={d.analyst_status} /></DiscoveryField>
+                    <DiscoveryField label={tr("Sources")}><SourceIcons sources={d.source_types} /></DiscoveryField>
                   </tr>
                 ))}
               </tbody>
