@@ -112,6 +112,50 @@ The laboratory compares actual scrape to `/proc/meminfo` and `statvfs(/)`: equal
 If this scenario fails, `evidence.failure` contains a fixed physical checkpoint, Docker operation and last completed checkpoint. Constants distinguish inspector, seven measured services, volume helpers and exporter; no ID, argument, environment, output or exception message is published. Secondary cleanup/discovery errors stay separate from primary; interruption remains interruption. Diagnostics validate no missing physical measurement.
 
 <a id="qualité-du-catalogue"></a>
+## Reproduce the 100,000-event benchmarks
+
+The [benchmark workflow](../.github/workflows/benchmarks.yml) runs two independent jobs when its definition or the [large lab profile](../deploy/qualification/profiles/lab-100k.json) changes in a pull request. Use **Actions → Qualification benchmarks → Run workflow** to repeat both. The mandatory smoke lab keeps its 1,000-event profile, outage tests and restore rehearsal.
+
+### Matching and false positives
+
+```bash
+PYTHONPATH=src python -m shadai.qualification benchmark --catalog catalog/builtin --output current.json
+```
+
+The [case generator](../src/shadai/qualification/benchmark_cases.py) interleaves 40 hand-labelled templates for 2,500 cycles. It produces 40,000 positives, 50,000 negatives (10,000 deliberate collisions) and 10,000 unknowns across six sources. Each event has a stable UUID and timestamp. The stream is evaluated once per catalog, with bounded aggregate memory. Repetitions test the implementation under a fixed mix. Only 40 templates define the underlying scenarios. Do not extrapolate these percentages to a customer population.
+
+The workflow uses the same matcher with both the catalog at `12ceb765` and the candidate catalog. Compare `corpus_sha256` before reading the reports. Each records the individual catalog hashes. Check the `collision_image` case against the valid Ollama repository variants. A similar name such as `ollama/ollama-notes` is insufficient to identify Ollama.
+
+- **False positive rate** is FP / (FP + TN). Precision is TP / (TP + FP). Recall is TP / (TP + FN). Unknown truth is excluded. Empty denominators produce null. Attribution errors are counted separately.
+- **Defer port only** sends port-only matches to manual review. Its immediate detection figures count deferred positives as misses. Compare both the false alarms avoided and the real signals delayed. This scenario does not change runtime policy.
+- **Inventory example** uses 100 synthetic devices and a fixed fictional policy for two local runtimes. The migration case moves 20 devices to an approved tool and five in the opposite direction. The unchanged and lost-visibility controls distinguish a net change from missing telemetry. A different or incompletely classified cohort yields a null reduction. Inventory establishes presence only. No enforcement or causal effect is measured.
+
+#### Recorded replay
+
+[Reference run](https://github.com/alebgl77/open-shadow-ai/actions/runs/49033063420/job/150821390940) on the same 90,000 labelled cases and 10,000 unknowns. The two corpus digests were identical. The change removes one false-positive template repeated 2,500 times. The other three collision templates still match.
+
+| Handling of labelled cases | True positives | False positives | False negatives | True negatives | False positive rate | Precision | Recall |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original catalog | 37,500 | 10,000 | 2,500 | 40,000 | 20% | 78.95% | 93.75% |
+| Exact Ollama repository | 37,500 | 7,500 | 2,500 | 42,500 | 15% | 83.33% | 93.75% |
+| Exact repository and port-only review | 35,000 | 2,500 | 5,000 | 47,500 | 5% | 93.33% | 87.50% |
+
+Deferring the 7,500 port-only signals would delay 2,500 true detections along with 5,000 false alarms. The replay leaves that choice to the operator.
+
+### Ingestion and correlation
+
+Run only on a disposable Docker host using a fresh, private run directory outside the checkout. The profile schedules 400 batches of 250 DNS events at 100 events/s, with two senders, a 60-minute drain limit and a 90-minute overall lab limit. It does not issue real DNS queries. The input rate is a target. HTTP p95 measures the sender request. Scheduled-to-receipt p95 ends at the PostgreSQL ingest receipt. Correlation is checked separately by event ID.
+
+```bash
+profile=deploy/qualification/profiles/lab-100k.json
+run="$HOME/shadai-qualification-$(python -c 'import uuid; print(uuid.uuid4())')"
+python scripts/qualification-lab.py run --execute --docker-context default --profile "$profile" --run-dir "$run"
+python scripts/summarize-benchmark.py "$run/report.json" "$(git rev-parse HEAD)"
+python scripts/qualification-lab.py clean --execute --remove-volumes --docker-context default --profile "$profile" --run-dir "$run"
+```
+
+On an interruption, use the same directory for the documented resume or cleanup procedure. The verification reads receipt IDs, ingest timestamps and ClickHouse IDs without copying Redis payloads. While waiting it returns at most 32 missing IDs per stage with exact counts when truncated. Full lists stay inside the private lab. A successful summary requires 100,000 distinct accepted IDs, persistence, both sets of receipts and no missing IDs. Physical duplicates remain visible. Only aggregate benchmark reports are retained as workflow artifacts for seven days.
+
 ## Catalog quality
 
 ```bash

@@ -24,7 +24,9 @@ signatures:
   local_paths:
   - ~/.ollama
   container_patterns:
-  - ollama/ollama*
+  - ollama/ollama
+  - ollama/ollama:*
+  - ollama/ollama@sha256:*
   extension_ids: []
   oauth_app_ids: []
   user_agent_patterns: []
