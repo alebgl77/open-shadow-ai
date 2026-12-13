@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -398,14 +399,59 @@ def test_build_operation_is_closed_and_failure_output_stays_private(kind, code):
     assert "operation" not in proof and SECRET not in json.dumps(proof) and SECRET not in str(caught.value)
 
 
-def test_cli_exception_class_name_is_not_public_output(tmp_path, monkeypatch, capsys):
+@pytest.fixture
+def lab_entry(monkeypatch):
+    # The standalone entry point prepends the source tree to its import path.
+    monkeypatch.setattr(sys, "path", sys.path.copy())
     spec = importlib.util.spec_from_file_location("qualification_lab_entry", ROOT / "scripts/qualification-lab.py")
     entry = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(entry)
-    monkeypatch.setattr(entry, "load_profile", Mock(side_effect=type(SECRET, (ValueError,), {})(SECRET)))
-    assert entry.main(["run", "--profile", "unused", "--run-dir", str(tmp_path), "--execute"]) == 2
-    assert json.loads(capsys.readouterr().out) == {
+    return entry
+
+
+def test_cli_exception_class_name_is_not_public_output(tmp_path, monkeypatch, capsys, lab_entry):
+    monkeypatch.setattr(lab_entry, "load_profile", Mock(side_effect=type(SECRET, (ValueError,), {})(SECRET)))
+    assert lab_entry.main(["run", "--profile", "unused", "--run-dir", str(tmp_path), "--execute"]) == 2
+    output = capsys.readouterr()
+    assert output.err == ""
+    assert json.loads(output.out) == {
         "schema": 1, "status": "not_evaluated", "reason": "UnexpectedError", "exit_code": 2,
+    }
+
+
+@pytest.mark.parametrize("operation,code,status", [
+    ("container_stop", "docker_timeout", None),
+    ("volume_rm", "docker_nonzero", 17),
+])
+def test_cleanup_failure_reports_only_bounded_docker_fields(
+    tmp_path, monkeypatch, capsys, lab_entry, operation, code, status,
+):
+    failure = DockerOperationError(code, status, operation=operation)
+    failure.args = (SECRET,)
+    lab = Mock()
+    lab.clean.side_effect = failure
+    monkeypatch.setattr(lab_entry, "Laboratory", Mock(return_value=lab))
+    monkeypatch.setattr(RunJournal, "resume", Mock())
+    profile = ROOT / "deploy/qualification/profiles/lab-smoke.json"
+    assert lab_entry.main(["clean", "--profile", str(profile), "--run-dir", str(tmp_path),
+                           "--docker-context", "default", "--execute"]) == 2
+    lab.clean.assert_called_once_with(execute=True, remove_volumes=False)
+    output = capsys.readouterr()
+    assert json.loads(output.out) == {
+        "schema": 1, "status": "not_evaluated", "reason": "DockerOperationError", "exit_code": 2,
+    }
+    expected = {"phase": "cleanup", "operation": operation, "code": code}
+    if status is not None:
+        expected["returncode"] = status
+    assert json.loads(output.err) == expected
+
+
+@pytest.mark.parametrize("status", [True, -256, 256, SECRET])
+def test_cleanup_log_rechecks_mutated_fields(lab_entry, status):
+    failure = DockerOperationError("docker_nonzero", 1, operation="network_rm")
+    failure.operation, failure.code, failure.returncode = SECRET, [SECRET], status
+    assert lab_entry.cleanup_diagnostic(failure) == {
+        "phase": "cleanup", "operation": "unknown", "code": "docker_process_error",
     }
 
 
