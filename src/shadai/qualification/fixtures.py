@@ -5,7 +5,7 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import redis.asyncio as aioredis
 from sqlalchemy import text
@@ -18,6 +18,8 @@ from shadai.models.collector import CollectorORM
 from shadai.qualification.journal import atomic_json
 from shadai.qualification.schemas import QualificationError
 from shadai.utils.operations import STAGES, pipeline_snapshot
+
+MISSING_ID_SAMPLE = 32
 
 
 def expected_load_ids(load, *, pending=None):
@@ -35,6 +37,71 @@ def expected_load_ids(load, *, pending=None):
     if pending is not None:
         expected.add(pending)
     return expected
+
+
+def _persisted_ids(ch):
+    events = ch.execute("SELECT event_id FROM events")
+    return {str(row[0]) for row in events}, len(events)
+
+
+async def _verify_load(sessions, ch, redis, directory, case, tenant_id, collector_id):
+    """Check exact logical IDs without inventorying stream contents on every drain poll."""
+    from shadai.qualification.load import percentile
+
+    pending = None
+    if case == "restored-fresh":
+        pending = json.loads((directory / "cold-manifest.json").read_text())["pending_fixture"]["pending_event_id"]
+    expected = expected_load_ids(json.loads((directory / (case + "-load.json")).read_text()), pending=pending)
+    missing_correlations = expected.copy()
+    async with sessions() as session:
+        ingest = await session.stream(text("SELECT event_id,received_at FROM ingest_receipts"))
+        receipt_times = {str(event_id): received_at async for event_id, received_at in ingest}
+        correlations = await session.stream(text("SELECT event_id FROM correlation_receipts"))
+        async for (event_id,) in correlations:
+            missing_correlations.discard(str(event_id))
+
+    persisted, physical_rows = await asyncio.to_thread(_persisted_ids, ch)
+    missing = {
+        "missing": sorted(expected - persisted),
+        "missing_receipts": sorted(expected.difference(receipt_times)),
+        "missing_correlations": sorted(missing_correlations),
+    }
+    result = {
+        "expected_logical_events": len(expected),
+        "persisted": len(expected) - len(missing["missing"]),
+        "receipts": len(expected) - len(missing["missing_receipts"]),
+        "correlation_receipts": len(expected) - len(missing["missing_correlations"]),
+        **missing,
+        "restored_pending_fixture_persisted": pending in persisted if pending else None,
+        "unique_physical_ids": len(persisted),
+        "physical_rows": physical_rows,
+        "pipeline": await pipeline_snapshot(redis),
+    }
+    latencies = []
+    for name in json.loads((directory / (case + "-load-manifest.json")).read_text())["batches"]:
+        for event in json.loads((directory / name).read_text())["events"]:
+            scoped = uuid5(
+                NAMESPACE_URL, json.dumps([tenant_id, collector_id, event["event_id"]], separators=(",", ":"))
+            )
+            received = receipt_times.get(str(scoped))
+            if received:
+                seconds = (received - datetime.fromisoformat(event["timestamp"])).total_seconds()
+                if seconds < 0:
+                    raise QualificationError("Clock ordering does not support end-to-end latency evidence")
+                latencies.append(seconds)
+    result["end_to_end_latency_p95_seconds"] = percentile(latencies, 0.95)
+    result["end_to_end_latency_provenance"] = "lab shared-host clock event scheduled emission to PG receipt"
+    atomic_json(directory / (case + "-verification.json"), result)
+
+    # The host caps Docker output at 4 MiB and waits until every list is empty.
+    # Keep full lists on disk and preserve a nonempty sample for each pending store.
+    if any(len(ids) > MISSING_ID_SAMPLE for ids in missing.values()):
+        return {
+            **result,
+            **{key: ids[:MISSING_ID_SAMPLE] for key, ids in missing.items()},
+            "missing_counts": {key: len(ids) for key, ids in missing.items()},
+        }
+    return result
 
 
 async def fixture(action, directory, run_id, *, case="baseline"):
@@ -147,7 +214,9 @@ async def fixture(action, directory, run_id, *, case="baseline"):
                 "refs": refs,
                 "pending_event_id": str(event.event_id),
             }
-        if action in {"inventory", "verify_load"}:
+        if action == "verify_load":
+            return await _verify_load(sessions, ch, redis, directory, case, config.tenant_id, collector_id)
+        if action == "inventory":
             async with sessions() as session:
                 tables = {}
                 for table, columns in {
@@ -163,9 +232,6 @@ async def fixture(action, directory, run_id, *, case="baseline"):
                     if exists:
                         rows = await session.execute(text("SELECT " + columns + " FROM " + table + " ORDER BY 1"))
                         tables[table] = [list(row) for row in rows]
-                receipt_times = dict(
-                    (await session.execute(text("SELECT event_id,received_at FROM ingest_receipts"))).all()
-                )
             events = await asyncio.to_thread(
                 ch.execute, "SELECT event_id,tenant_id,collector_id,catalog_match_id FROM events ORDER BY event_id"
             )
@@ -201,57 +267,12 @@ async def fixture(action, directory, run_id, *, case="baseline"):
             # PostgreSQL timestamps/UUIDs are canonical strings; no events/users
             # enter the public report. The full inventory stays private run evidence.
             encoded = json.loads(json.dumps(stores, default=str, sort_keys=True))
-            if action == "inventory":
-                atomic_json(directory / (case + "-inventory.json"), encoded)
-                return {
-                    "inventory_file": case + "-inventory.json",
-                    "logical_events": len({row[0] for row in encoded["clickhouse_events"]}),
-                    "pipeline": await pipeline_snapshot(redis),
-                }
-            load = json.loads((directory / (case + "-load.json")).read_text())
-            pending_fixture = None
-            if case == "restored-fresh":
-                pending_fixture = json.loads((directory / "cold-manifest.json").read_text())["pending_fixture"][
-                    "pending_event_id"
-                ]
-            expected = expected_load_ids(load, pending=pending_fixture)
-            persisted = {str(row[0]) for row in events}
-            receipts = {row[0] for row in encoded["postgres"]["ingest_receipts"]}
-            correlations = {row[0] for row in encoded["postgres"]["correlation_receipts"]}
-            result = {
-                "expected_logical_events": len(expected),
-                "persisted": len(expected & persisted),
-                "receipts": len(expected & receipts),
-                "correlation_receipts": len(expected & correlations),
-                "missing": sorted(expected - persisted),
-                "missing_receipts": sorted(expected - receipts),
-                "missing_correlations": sorted(expected - correlations),
-                "restored_pending_fixture_persisted": pending_fixture in persisted if pending_fixture else None,
-                "unique_physical_ids": len(persisted),
-                "physical_rows": len(events),
+            atomic_json(directory / (case + "-inventory.json"), encoded)
+            return {
+                "inventory_file": case + "-inventory.json",
+                "logical_events": len({row[0] for row in encoded["clickhouse_events"]}),
                 "pipeline": await pipeline_snapshot(redis),
             }
-            from uuid import NAMESPACE_URL
-
-            from shadai.qualification.load import percentile
-
-            latencies = []
-            for name in json.loads((directory / (case + "-load-manifest.json")).read_text())["batches"]:
-                for event in json.loads((directory / name).read_text())["events"]:
-                    scoped = uuid5(
-                        NAMESPACE_URL,
-                        json.dumps([config.tenant_id, collector_id, event["event_id"]], separators=(",", ":")),
-                    )
-                    received = receipt_times.get(scoped)
-                    if received:
-                        seconds = (received - datetime.fromisoformat(event["timestamp"])).total_seconds()
-                        if seconds < 0:
-                            raise QualificationError("Clock ordering does not support end-to-end latency evidence")
-                        latencies.append(seconds)
-            result["end_to_end_latency_p95_seconds"] = percentile(latencies, 0.95)
-            result["end_to_end_latency_provenance"] = "lab shared-host clock event scheduled emission to PG receipt"
-            atomic_json(directory / (case + "-verification.json"), result)
-            return result
         if action == "physical":
             memory = await redis.info("memory")
             filesystem = os.statvfs("/qualification")

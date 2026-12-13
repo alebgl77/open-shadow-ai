@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "scope": "disposable_lab",
+  "installation": "synthetic-lab",
+  "run": "baseline-100k",
+  "scenarios": ["baseline"],
+  "load": {
+    "total_events": 100000,
+    "events_per_second": 100,
+    "batch_size": 250,
+    "concurrency": 2,
+    "request_timeout_seconds": 10,
+    "drain_timeout_seconds": 3600,
+    "seed": 62747
+  },
+  "limits": {
+    "max_wall_seconds": 5400,
+    "max_requests": 1200,
+    "max_request_bytes": 2097152,
+    "max_disk_bytes": 10737418240
+  }
+}

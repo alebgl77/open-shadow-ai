@@ -40,7 +40,8 @@ async def list_catalog(
         # A page of observations can reference services anywhere in the catalog.
         query = query.where(CatalogItemORM.catalog_item_id.in_(ids))
     if search:
-        query = query.where(CatalogItemORM.canonical_name.ilike(f"%{search}%"))
+        literal = search.replace("/", "//").replace("%", "/%").replace("_", "/_")
+        query = query.where(CatalogItemORM.canonical_name.ilike(f"%{literal}%", escape="/"))
     if category:
         query = query.where(CatalogItemORM.category == category)
 
