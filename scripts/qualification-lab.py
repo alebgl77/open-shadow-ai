@@ -9,8 +9,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from shadai.qualification.lab import Laboratory, safe_exception_type  # noqa: E402
+from shadai.qualification.lab import (  # noqa: E402
+    DOCKER_FAILURE_CODES,
+    DOCKER_OPERATION_NAMES,
+    DockerOperationError,
+    Laboratory,
+    safe_exception_type,
+)
 from shadai.qualification.schemas import QualificationError, canonical_bytes, load_profile  # noqa: E402
+
+
+def cleanup_diagnostic(exc: DockerOperationError):
+    """Recheck mutable exception fields before writing to the public job log."""
+    code = getattr(exc, "code", None)
+    operation = getattr(exc, "operation", None)
+    status = getattr(exc, "returncode", None)
+    detail = {
+        "phase": "cleanup",
+        "operation": operation if type(operation) is str and operation in DOCKER_OPERATION_NAMES else "unknown",
+        "code": code if type(code) is str and code in DOCKER_FAILURE_CODES else "docker_process_error",
+    }
+    if type(status) is int and -255 <= status <= 255:
+        detail["returncode"] = status
+    return detail
 
 
 def main(argv=None):
@@ -63,6 +84,9 @@ def main(argv=None):
             return 0
         return lab.execute(resume=args.action == "resume")
     except Exception as exc:
+        if args.action == "clean" and args.execute and type(exc) is DockerOperationError:
+            # Keep the machine-readable result on stdout compatible with existing consumers.
+            print(json.dumps(cleanup_diagnostic(exc)), file=sys.stderr)
         print(json.dumps({"schema": 1, "status": "not_evaluated", "reason": safe_exception_type(exc), "exit_code": 2}))
         return 2
 
