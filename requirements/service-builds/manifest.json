@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recipe_version": 6,
+  "recipe_version": 7,
   "toolchain": {
     "version": "go1.27.5",
     "image": "golang",
@@ -506,31 +506,31 @@
   "services": {
     "postgres": {
       "functional_version": "16.16",
-      "runtime_tag": "shadai/postgres:16.16-maintained.6",
+      "runtime_tag": "shadai/postgres:16.16-maintained.7",
       "base": "postgres-base",
       "dockerfile": "deploy/service-builds/Dockerfile.postgres"
     },
     "clickhouse": {
       "functional_version": "25.8.33.6",
-      "runtime_tag": "shadai/clickhouse:25.8.33.6-maintained.6",
+      "runtime_tag": "shadai/clickhouse:25.8.33.6-maintained.7",
       "base": "clickhouse-base",
       "dockerfile": "deploy/service-builds/Dockerfile.clickhouse"
     },
     "redis": {
       "functional_version": "7.4.11",
-      "runtime_tag": "shadai/redis:7.4.11-maintained.6",
+      "runtime_tag": "shadai/redis:7.4.11-maintained.7",
       "base": "redis-base",
       "dockerfile": "deploy/service-builds/Dockerfile.redis"
     },
     "node-exporter": {
       "functional_version": "1.12.1",
-      "runtime_tag": "shadai/node-exporter:1.12.1-maintained.6",
+      "runtime_tag": "shadai/node-exporter:1.12.1-maintained.7",
       "base": "node-exporter-base",
       "dockerfile": "deploy/service-builds/Dockerfile.node-exporter"
     },
     "prometheus": {
       "functional_version": "3.15.0",
-      "runtime_tag": "shadai/prometheus:3.15.0-maintained.6",
+      "runtime_tag": "shadai/prometheus:3.15.0-maintained.7",
       "base": "prometheus-base",
       "dockerfile": "deploy/service-builds/Dockerfile.prometheus"
     }
@@ -550,21 +550,21 @@
     "requirements/service-builds/node-exporter/modules.txt": "10f871ae3c966c7527fea7eea1c59349d534794efbf05988128f838535f11429",
     "requirements/service-builds/node-exporter/upstream.go.mod": "0e4614c617f16e308698ed1afdd0f0f055b119d4cdf015b336c095eb35fa34ed",
     "requirements/service-builds/node-exporter/upstream.go.sum": "e9457fad10a31b707ebfb68dc8378ec71f3271d04faf84f7ec8f9d231d81ea57",
-    "requirements/service-builds/prometheus/go.mod": "ebb78468befb3d082daa576bae8314fbaf9b6889da76661134e2fdb9e18ae4f5",
-    "requirements/service-builds/prometheus/go.mod.diff": "39fdda7edccff9b2926fc361c92147c00e02b327cdb5c514e7cdb0eb832c484e",
-    "requirements/service-builds/prometheus/go.sum": "d22aa89a56ae7f4dcd263f4d8c343c885770f9c5f03de5c7c4683ea1980d024e",
+    "requirements/service-builds/prometheus/go.mod": "cea6bc9291d7be8974b039ab591f66c4036822fb3fdda6aef22073e82527aae2",
+    "requirements/service-builds/prometheus/go.mod.diff": "68c40feff052a2598e682955a047974d2651697cd15a964c8d58d5c69d1f2ded",
+    "requirements/service-builds/prometheus/go.sum": "81605407513127ea5bc0a47ae40a80fa44a068ac3476c3699f91aaa4563fcfe3",
     "requirements/service-builds/prometheus/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "requirements/service-builds/prometheus/NOTICE": "ac9e304462a58a4d71b6488423d4447e614c8b31d517fe24345016522c102a78",
-    "requirements/service-builds/prometheus/modules.txt": "4688c5ab94527622525af892fa3bcc0fdec484ef21c7e9cffeb0c7fdd6fb08ef",
+    "requirements/service-builds/prometheus/modules.txt": "4387d017a3605c2a59cbf228e3e32ed770a05a813765a049e51c03d4c507b85b",
     "requirements/service-builds/prometheus/upstream.go.mod": "94e39d68d3abd10168c4b1944a63356a1d9a467ddeceee46aea75fc14e4381d1",
     "requirements/service-builds/prometheus/upstream.go.sum": "2b0f11cdccdc6605922c8f48d7afc68ae44fdc90df6b5d2f6f677b447b07d99e",
-    "deploy/service-builds/Dockerfile.clickhouse": "f057254a4f2617848ec7c6e0728fe11f36023b5b86d328bdeeb150c1faf099e8",
-    "deploy/service-builds/Dockerfile.node-exporter": "3346e9da9f409ca8e24e5757be48eb7d85b811404dbef5cc81348dd20725db47",
-    "deploy/service-builds/Dockerfile.postgres": "81ce33a9be3a74d51107b540b26273019d30e1c864ba059ab58df3d514fc71fc",
-    "deploy/service-builds/Dockerfile.prometheus": "0e9b9037667a8194c7c1814149399c9e77a4e198d9f713b354b8bc7d8ae66880",
-    "deploy/service-builds/Dockerfile.redis": "f79966e5963bd9be7ce9833cfb5180679d401fdbc31f39dc72f959261d5f5548",
+    "deploy/service-builds/Dockerfile.clickhouse": "33496022396f1e436f722ce8010fefe9eebbaa468df96c1256ed04a6bba5704b",
+    "deploy/service-builds/Dockerfile.node-exporter": "b7197652b6e5c23a5c1ef761eb32db28f17a7cbf83837ca0a01af9f0f8ab1814",
+    "deploy/service-builds/Dockerfile.postgres": "e64b4d5fec34be276b5312fb2787fa51a8313921a4c7cb78968bba34813375a0",
+    "deploy/service-builds/Dockerfile.prometheus": "7919bfc35ab31a0e14e22cd6ed905dec0d97ad64709e2b270c173d22b20579e7",
+    "deploy/service-builds/Dockerfile.redis": "f29df73ee134c6dd00c2ca0670fe756b9501932a713ccbe17c3779b3ad7e3271",
     "requirements/service-builds/.gitattributes": "2804281a76c3635e66dabadffc7212e07184a22816f277a03591b3297539fc64",
     "deploy/service-builds/.gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
-    "requirements/service-builds/NOTICE.md": "8d140529c338d514f06cae98dd9e454a8852a1eea1f2d11c830b972b39013fb5"
+    "requirements/service-builds/NOTICE.md": "308bab4f7a353b5f1dc0e358959fe8c3ff55ba649fd7562c8ccd982cdbf779de"
   }
 }

@@ -20,6 +20,7 @@ ACCEPT = ", ".join(
     ]
 )
 SERVICES = ("postgres", "clickhouse", "redis", "node-exporter", "prometheus")
+RECIPE_VERSION = 7
 APP_IMAGES = ("api", "worker", "collector", "test", "frontend")
 BUILD_IMAGES = ("python", "node", "nginx", "trivy", "buildkit", "sbom-generator", "golang",
                 "postgres-base", "clickhouse-base", "redis-base", "node-exporter-base", "prometheus-base")
@@ -49,6 +50,13 @@ GO_DELTAS = {
                       ("golang.org/x/sync v0.22.0", "golang.org/x/sync v0.25.0"),
                       ("golang.org/x/text v0.40.0", "golang.org/x/text v0.44.0")),
     "prometheus": (("github.com/klauspost/compress v1.20.0", "github.com/klauspost/compress v1.20.2"),
+                   ("go.opentelemetry.io/otel v1.46.0", "go.opentelemetry.io/otel v1.47.0"),
+                   ("go.opentelemetry.io/otel/metric v1.46.0", "go.opentelemetry.io/otel/metric v1.47.0"),
+                   ("go.opentelemetry.io/otel/sdk v1.46.0", "go.opentelemetry.io/otel/sdk v1.47.0"),
+                   ("go.opentelemetry.io/otel/trace v1.46.0", "go.opentelemetry.io/otel/trace v1.47.0"),
+                   ("go.opentelemetry.io/proto/otlp v1.11.0 // indirect",
+                    "go.opentelemetry.io/otel/log v1.47.0 // indirect\n\t"
+                    "go.opentelemetry.io/proto/otlp v1.11.0 // indirect"),
                    ("golang.org/x/sync v0.22.0", "golang.org/x/sync v0.25.0"),
                    ("golang.org/x/sys v0.47.0", "golang.org/x/sys v0.50.0"),
                    ("golang.org/x/text v0.41.0", "golang.org/x/text v0.44.0"),
@@ -192,7 +200,7 @@ def check_service_builds(root: Path, images: dict) -> dict:
     manifest = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_service_manifest_object)
     if not isinstance(manifest, dict) or type(manifest.get("schema")) is not int or \
             type(manifest.get("recipe_version")) is not int or \
-            manifest.get("schema") != 1 or manifest.get("recipe_version") != 6 or \
+            manifest.get("schema") != 1 or manifest.get("recipe_version") != RECIPE_VERSION or \
             set(manifest.get("services", {})) != set(SERVICES):
         raise ValueError("Incomplete or unknown maintained service manifest")
     files = {f"requirements/service-builds/{component}/{name}"
@@ -215,7 +223,7 @@ def check_service_builds(root: Path, images: dict) -> dict:
         if version != VERSIONS[name] or service.get("base") != name + "-base" or \
                 service.get("dockerfile") != images[name]["dockerfile"] or \
                 service.get("runtime_tag") != images[name]["reference"] or \
-                images[name]["reference"] != f"shadai/{name}:{version}-maintained.6":
+                images[name]["reference"] != f"shadai/{name}:{version}-maintained.{RECIPE_VERSION}":
             raise ValueError(f"Maintained service recipe/reference mismatch: {name}")
     if manifest.get("toolchain") != {"version": "go1.27.5", "image": "golang", "goproxy": "https://proxy.golang.org",
                                      "gosumdb": "sum.golang.org", "gotoolchain": "local"}:
@@ -227,7 +235,7 @@ def check_service_builds(root: Path, images: dict) -> dict:
         bases = re.findall(r"(?m)^FROM (\S+)", recipe)
         if bases != [images["golang"]["reference"], images[name + "-base"]["reference"]]:
             raise ValueError("Maintained recipe must use its exact compiler/fetch and service base images")
-        if maintenance_recipe_labels(recipe) != ["6"]:
+        if maintenance_recipe_labels(recipe) != [str(RECIPE_VERSION)]:
             raise ValueError("Maintained recipe label must use the approved global revision")
     components = manifest.get("components", {})
     if type(components) is not dict or set(components) != set(GO_COMPONENTS):
