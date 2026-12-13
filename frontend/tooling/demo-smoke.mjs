@@ -27,6 +27,13 @@ async function checkLayout(page, name) {
   expect(overflow, name + ' horizontal overflow').toEqual([])
 }
 
+// A page can fit while its inner table still scrolls past risk and status.
+async function checkDiscoveryWidth(table, label) {
+  const overflow = await table.evaluate(el => [el, el.parentElement, ...el.rows]
+    .filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.tagName))
+  expect(overflow, label + ' discoveries').toEqual([])
+}
+
 async function exercise(browser, origin, [locale, title, confidence, risk], width) {
   const label = `${locale}-${width}`
   const page = await browser.newPage({ viewport: { width, height: width === 360 ? 800 : 1000 } })
@@ -63,6 +70,7 @@ async function exercise(browser, origin, [locale, title, confidence, risk], widt
   const table = main.getByRole('table', { name: title })
   const chatGPT = table.getByRole('link', { name: 'ChatGPT', exact: true })
   await expect(chatGPT).toBeVisible()
+  if (width === 360) await checkDiscoveryWidth(table, label)
   await main.locator('button[aria-controls="discovery-filters"]').click()
   await main.getByRole('combobox', { name: confidence, exact: true }).selectOption('high')
   await expect(page).toHaveURL(/\/discoveries\?[^#]*\bconfidence_level=high(?:&|$)/)
@@ -80,10 +88,11 @@ async function exercise(browser, origin, [locale, title, confidence, risk], widt
     await expect(table).toHaveAttribute('aria-busy', 'false')
     await expect(row.getByRole('checkbox')).not.toBeChecked()
     await expect(row.getByText(risk, { exact: true })).toBeVisible()
-    // The page can fit while a scrollable table still hides risk and status.
-    const overflow = await table.evaluate(el => [el, el.parentElement, ...el.rows]
-      .filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.tagName))
-    expect(overflow, label + ' discoveries').toEqual([])
+    // The initial recency order happens to match descending risk on these fixtures.
+    await sort.getByRole('button').click()
+    await expect(sort).toHaveAttribute('aria-sort', 'ascending')
+    await expect(table.getByRole('rowheader')).toHaveText(['vLLM', 'Perplexity', 'Ollama'])
+    await checkDiscoveryWidth(table, label)
   }
   await checkLayout(page, 'discoveries-' + label)
 
