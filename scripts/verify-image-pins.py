@@ -69,7 +69,7 @@ BUSYBOX = {release: dict.fromkeys(("busybox", "busybox-binsh", "ssl_client"), ve
 BUSYBOX_INPUT_FILES = {
     ".gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
     "archive-paths.txt": "22636e3f39a71532673330e74562f8b8eec6c990b9d55b9684418d0bcfbaf43d",
-    "build.sh": "74e4afb3e1449d9c6e20443f0f92d8cee6300fe2d9a254eaaee1d6a9a5163c41",
+    "build.sh": "748665d44d451458272be191cb8f34c131738d5858bbca6d764beb4824319a18",
     "inputs.lock": "c223dcd567f440db5191ed56f3f9d8bbd518400a87083cad145e309aec3d6f05",
     "install.sh": "26606ffc0a3c4ebde39aa2fef2bafcb899fe297c8e0f8d232cb5939a6c7cd6b2",
     "package-paths.txt": "b7a3a284b1d059daeff498a0ad48ffeda3bf3454ad5288662718aa7782d67bee",

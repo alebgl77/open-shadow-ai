@@ -8,6 +8,15 @@ mode=$1
 case "$mode" in fetch|build) ;; *) exit 2 ;; esac
 output=${2:-/out}
 work=/work/shadai-busybox
+prepare_signing_key() {
+  local keydir=$1 output=$2
+  local private_key=$keydir/shadai-busybox-ephemeral.rsa
+  umask 077
+  openssl genrsa -out "$private_key" 3072
+  openssl rsa -in "$private_key" -pubout -out "$private_key.pub"
+  cp "$private_key.pub" "$output/keys/shadai-busybox-ephemeral.rsa.pub"
+  umask 022
+}
 prepare_aports_sources() {
   local archive=$1 destination=$2 compact=$3
   local prefix=aports-6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c/main/busybox/
@@ -75,10 +84,7 @@ else
   cp "$work/sources/busybox-1.37.0.tar.bz2" "$work/distfiles/"
   # This directory MUST be the tmpfs mount required by every consuming Dockerfile.
   test -d /root/.abuild
-  umask 077
-  openssl genrsa -out /root/.abuild/shadai-busybox-ephemeral.rsa 3072
-  openssl rsa -in /root/.abuild/shadai-busybox-ephemeral.rsa -pubout -out "$output/keys/shadai-busybox-ephemeral.rsa.pub"
-  umask 022
+  prepare_signing_key /root/.abuild "$output"
   export PACKAGER_PRIVKEY=/root/.abuild/shadai-busybox-ephemeral.rsa
   export PACKAGER='Open Shadow AI project rebuild'
   export REPODEST="$work/packages" SRCDEST="$work/distfiles" JOBS=2 MAKEFLAGS=-j2 SOURCE_DATE_EPOCH=1797524148
