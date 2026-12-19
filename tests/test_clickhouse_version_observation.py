@@ -310,8 +310,10 @@ def integrated(tmp_path, monkeypatch):
         # tests; the Windows full-collector fixture models those boundaries.
         monkeypatch.setattr(OBSERVER, "clear_stale_receipt", lambda path: path.unlink(missing_ok=True))
     root = tmp_path / "source"
-    for directory in ("requirements", "scripts", "deploy/service-builds"):
+    for directory in ("requirements", "scripts", "deploy/service-builds", "docker", "frontend/maintenance"):
         shutil.copytree(ROOT / directory, root / directory)
+    for name in ("Dockerfile", ".gitattributes"):
+        shutil.copyfile(ROOT / "frontend" / name, root / "frontend" / name)
     (root / ".github/workflows").mkdir(parents=True)
     shutil.copy2(ROOT / ".github/workflows/ci.yml", root / ".github/workflows/ci.yml")
     shutil.copy2(ROOT / ".dockerignore", root / ".dockerignore")
@@ -331,8 +333,8 @@ def integrated(tmp_path, monkeypatch):
     predicate = current["provenance"][0]["statement"]["predicate"]
     predicate["runDetails"]["metadata"]["buildkit_metadata"]["source"]["infos"][0]["data"] = \
         base64.b64encode(recipe).decode()
-    predicate["buildDefinition"]["internalParameters"]["buildConfig"]["llbDefinition"] = \
-        binding.expected_clickhouse_graph(recipe, "linux/amd64")
+    graph = binding.expected_clickhouse_graph(recipe, "linux/amd64", (root / ".dockerignore").read_bytes())
+    MODELS.project_current_graph(predicate, graph, "clickhouse")
     predicate["buildDefinition"]["resolvedDependencies"] = MODELS.resolved_dependencies(root)
     monkeypatch.setattr(OBSERVER, "ROOT", root)
     monkeypatch.setattr(OBSERVER, "native_platform", lambda: "linux/amd64")

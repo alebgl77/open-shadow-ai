@@ -1,0 +1,78 @@
+#!/bin/sh
+# Trusted BuildKit stage only. The canonical files are mirrored byte-for-byte for frontend/.
+set -eu
+set -o pipefail
+export LC_ALL=C
+helpers=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+mode=$1
+case "$mode" in fetch|build) ;; *) exit 2 ;; esac
+output=${2:-/out}
+work=/work/shadai-busybox
+native_arch=$(apk --print-arch)
+case "$native_arch" in
+  x86_64) platform=amd64 ;;
+  aarch64) platform=arm64 ;;
+  *) echo 'Unsupported BusyBox architecture' >&2; exit 2 ;;
+esac
+if test "$mode" = fetch; then mkdir -p /work; mkdir "$work"; fi
+while read -r selected digest bytes path url extra; do
+  case "$selected" in '#'*|'') continue ;; esac
+  test -z "${extra:-}"
+  test "$selected" = "$platform" || continue
+  case "$path" in
+    publisher/*.apk|dependencies/*.apk|sources/aports-r35-busybox.tar.gz|sources/busybox-1.37.0.tar.bz2) ;;
+    *) exit 2 ;;
+  esac
+  case "$path" in *..*|/*) exit 2 ;; esac
+  if test "$mode" = fetch; then
+    mkdir -p "$work/$(dirname "$path")"
+    (ulimit -f 131072; timeout 90 wget -T 30 -O "$work/$path" "$url")
+  fi
+  test -f "$work/$path"
+  test ! -L "$work/$path"
+  actual_bytes=$(wc -c < "$work/$path" | tr -d ' ')
+  test "$actual_bytes" = "$bytes"
+  printf '%s  %s\n' "$digest" "$work/$path" | sha256sum -c -
+done < "$helpers/inputs.lock"
+if test "$mode" = fetch; then exit 0; fi
+mkdir "$output"
+if test "$platform" = amd64; then
+  cp "$work"/publisher/*.apk "$output/"
+  printf 'publisher\n' > "$output/kind.txt"
+else
+  # Verify signed packages against the immutable native builder's official Alpine keys.
+  apk --repositories-file /dev/null add --no-network "$work"/dependencies/*.apk
+  tar -tzf "$work/sources/aports-r35-busybox.tar.gz" | sort > "$work/archive-paths.txt"
+  cmp "$work/archive-paths.txt" "$helpers/archive-paths.txt"
+  mkdir -p "$work/aports/main/busybox" "$work/distfiles" "$work/packages" "$output/keys"
+  tar -xzf "$work/sources/aports-r35-busybox.tar.gz" --strip-components=3 -C "$work/aports/main/busybox"
+  (cd "$work/aports/main/busybox"; sha256sum -c "$helpers/sources.sha256")
+  cp "$work/sources/busybox-1.37.0.tar.bz2" "$work/distfiles/"
+  # This directory MUST be the tmpfs mount required by every consuming Dockerfile.
+  test -d /root/.abuild
+  umask 077
+  openssl genrsa -out /root/.abuild/shadai-busybox-ephemeral.rsa 3072
+  openssl rsa -in /root/.abuild/shadai-busybox-ephemeral.rsa -pubout -out "$output/keys/shadai-busybox-ephemeral.rsa.pub"
+  umask 022
+  export PACKAGER_PRIVKEY=/root/.abuild/shadai-busybox-ephemeral.rsa
+  export PACKAGER='Open Shadow AI project rebuild'
+  export REPODEST="$work/packages" SRCDEST="$work/distfiles" JOBS=2 MAKEFLAGS=-j2 SOURCE_DATE_EPOCH=1797524148
+  (cd "$work/aports/main/busybox"; timeout 900 abuild -F -d)
+  for package in busybox busybox-binsh ssl_client; do
+    cp "$work/packages/main/aarch64/$package-1.37.0-r35.apk" "$output/$package.apk"
+  done
+  printf 'project-rebuild\n' > "$output/kind.txt"
+  mkdir -p "$work/corresponding-source/build" "$work/corresponding-source/sources"
+  for name in .gitattributes build.sh install.sh inputs.lock sources.sha256 archive-paths.txt package-paths.txt README.md; do
+    cp "$helpers/$name" "$work/corresponding-source/build/"
+  done
+  cp "$work"/sources/* "$work/corresponding-source/sources/"
+  tar -xOjf "$work/sources/busybox-1.37.0.tar.bz2" busybox-1.37.0/LICENSE > "$work/corresponding-source/LICENSE"
+  printf '%s  %s\n' bbfc9843646d483c334664f651c208b9839626891d8f17604db2146962f43548 "$work/corresponding-source/LICENSE" | sha256sum -c -
+  find "$work/corresponding-source" -type f -exec chmod 644 '{}' ';'
+  tar --sort=name --mtime=@1797524148 --owner=0 --group=0 --numeric-owner --format=ustar \
+      -cf - -C "$work/corresponding-source" . | gzip -n > "$output/SOURCE.tar.gz"
+  (cd "$output"; sha256sum SOURCE.tar.gz > SOURCE.sha256)
+fi
+(cd "$output"; sha256sum busybox.apk busybox-binsh.apk ssl_client.apk > packages.sha256)
+sh "$helpers/install.sh" verify "$output"

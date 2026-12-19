@@ -41,6 +41,24 @@
         "sha256": "fa8c918ed05e3f89e232e9b69eccd6ed074602cd9e8a2cab7a92bec9651974ae",
         "bytes": 3343738
       }
+    },
+    "busybox": {
+      "version": "1.37.0-r35",
+      "aports_commit": "6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c",
+      "source_kinds": {
+        "x86_64": "alpine-publisher",
+        "aarch64": "project-rebuild"
+      },
+      "patches": 49,
+      "aports_files": 86,
+      "build_dependencies": 46,
+      "builder": "golang",
+      "publisher_index_sha256": "bf88cbf3c799be47d2b39a3837cd1216c7ae9264808c33e54870fb40dcb0ed26",
+      "build_dependency_index_sha256": "805741d8c4a72840dbcf6eff6da92bb8db5050841beb46fdfc2816d857a73ae2",
+      "publisher_key_sha256": "207e4696d3c05f7cb05966aee557307151f1f00217af4143c1bcaf33b8df733f",
+      "build_dependency_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+      "input_lock": "requirements/service-builds/busybox/inputs.lock",
+      "source_bundle": "/usr/share/shadai/busybox-source/SOURCE.tar.gz"
     }
   },
   "packages": {
@@ -102,34 +120,34 @@
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r32.apk",
-          "sha256": "5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b",
-          "bytes": 504768,
-          "architecture": "x86_64",
-          "version": "1.37.0-r32",
           "package": "busybox",
+          "architecture": "x86_64",
+          "version": "1.37.0-r35",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r35.apk",
+          "sha256": "a3b1ce37f7196f6996a01815b530cbabbef2240880d453302b5a6e5bc9f24dc2",
+          "bytes": 505165,
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r32.apk",
-          "sha256": "d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b",
-          "bytes": 1565,
-          "architecture": "x86_64",
-          "version": "1.37.0-r32",
           "package": "busybox-binsh",
+          "architecture": "x86_64",
+          "version": "1.37.0-r35",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r35.apk",
+          "sha256": "be137b9cc3e728ce2535d1f32eaeb7700865e7595562c61a2962913e21bf7b6e",
+          "bytes": 1567,
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r32.apk",
-          "sha256": "4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739",
-          "bytes": 4683,
-          "architecture": "x86_64",
-          "version": "1.37.0-r32",
           "package": "ssl_client",
+          "architecture": "x86_64",
+          "version": "1.37.0-r35",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r35.apk",
+          "sha256": "80d68aab6e9dbab419e3c0b1db4ad09ba3bd383fcb70661508fc2f1a2625bbcf",
+          "bytes": 4685,
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
@@ -192,37 +210,25 @@
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r32.apk",
-          "sha256": "eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00",
-          "bytes": 521968,
           "architecture": "aarch64",
-          "version": "1.37.0-r32",
+          "version": "1.37.0-r35",
           "package": "busybox",
-          "signature_members": [
-            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
-          ]
+          "source_kind": "project-rebuild",
+          "component": "busybox"
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-binsh-1.37.0-r32.apk",
-          "sha256": "532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5",
-          "bytes": 1542,
           "architecture": "aarch64",
-          "version": "1.37.0-r32",
+          "version": "1.37.0-r35",
           "package": "busybox-binsh",
-          "signature_members": [
-            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
-          ]
+          "source_kind": "project-rebuild",
+          "component": "busybox"
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/ssl_client-1.37.0-r32.apk",
-          "sha256": "35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97",
-          "bytes": 5068,
           "architecture": "aarch64",
-          "version": "1.37.0-r32",
+          "version": "1.37.0-r35",
           "package": "ssl_client",
-          "signature_members": [
-            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
-          ]
+          "source_kind": "project-rebuild",
+          "component": "busybox"
         }
       ]
     },
@@ -400,34 +406,34 @@
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r32.apk",
-          "sha256": "5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b",
-          "bytes": 504768,
-          "architecture": "x86_64",
-          "version": "1.37.0-r32",
           "package": "busybox",
+          "architecture": "x86_64",
+          "version": "1.37.0-r35",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r35.apk",
+          "sha256": "a3b1ce37f7196f6996a01815b530cbabbef2240880d453302b5a6e5bc9f24dc2",
+          "bytes": 505165,
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r32.apk",
-          "sha256": "d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b",
-          "bytes": 1565,
-          "architecture": "x86_64",
-          "version": "1.37.0-r32",
           "package": "busybox-binsh",
+          "architecture": "x86_64",
+          "version": "1.37.0-r35",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r35.apk",
+          "sha256": "be137b9cc3e728ce2535d1f32eaeb7700865e7595562c61a2962913e21bf7b6e",
+          "bytes": 1567,
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r32.apk",
-          "sha256": "4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739",
-          "bytes": 4683,
-          "architecture": "x86_64",
-          "version": "1.37.0-r32",
           "package": "ssl_client",
+          "architecture": "x86_64",
+          "version": "1.37.0-r35",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r35.apk",
+          "sha256": "80d68aab6e9dbab419e3c0b1db4ad09ba3bd383fcb70661508fc2f1a2625bbcf",
+          "bytes": 4685,
           "signature_members": [
             ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
           ]
@@ -468,37 +474,25 @@
           ]
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r32.apk",
-          "sha256": "eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00",
-          "bytes": 521968,
           "architecture": "aarch64",
-          "version": "1.37.0-r32",
+          "version": "1.37.0-r35",
           "package": "busybox",
-          "signature_members": [
-            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
-          ]
+          "source_kind": "project-rebuild",
+          "component": "busybox"
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-binsh-1.37.0-r32.apk",
-          "sha256": "532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5",
-          "bytes": 1542,
           "architecture": "aarch64",
-          "version": "1.37.0-r32",
+          "version": "1.37.0-r35",
           "package": "busybox-binsh",
-          "signature_members": [
-            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
-          ]
+          "source_kind": "project-rebuild",
+          "component": "busybox"
         },
         {
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/ssl_client-1.37.0-r32.apk",
-          "sha256": "35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97",
-          "bytes": 5068,
           "architecture": "aarch64",
-          "version": "1.37.0-r32",
+          "version": "1.37.0-r35",
           "package": "ssl_client",
-          "signature_members": [
-            ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
-          ]
+          "source_kind": "project-rebuild",
+          "component": "busybox"
         }
       ]
     }
@@ -558,13 +552,33 @@
     "requirements/service-builds/prometheus/modules.txt": "4387d017a3605c2a59cbf228e3e32ed770a05a813765a049e51c03d4c507b85b",
     "requirements/service-builds/prometheus/upstream.go.mod": "94e39d68d3abd10168c4b1944a63356a1d9a467ddeceee46aea75fc14e4381d1",
     "requirements/service-builds/prometheus/upstream.go.sum": "2b0f11cdccdc6605922c8f48d7afc68ae44fdc90df6b5d2f6f677b447b07d99e",
-    "deploy/service-builds/Dockerfile.clickhouse": "e209783a80af61dbec4790036f450dd4fad3c993a562829be206aa99d810569c",
+    "deploy/service-builds/Dockerfile.clickhouse": "421549bdac56ccb09eece9bb5f582897347603b90d85446e1b4d292995413496",
     "deploy/service-builds/Dockerfile.node-exporter": "01c7cc94d336a9b843463a006327713d05daf6ce7a581f9a0e4d9b315fb5cc58",
-    "deploy/service-builds/Dockerfile.postgres": "20fea761482c612da76d7ac658c77a1313dd1d450f062ca4b62b9b9d82091fe6",
+    "deploy/service-builds/Dockerfile.postgres": "f738f7306d959f2f499479a756de149055660d16a8c33ffdea6f1ab43857a9a0",
     "deploy/service-builds/Dockerfile.prometheus": "4a0d9909f1c7d8fe97eb1f793deae365ceefaa7dc634b75c0a54df848a3c54ce",
     "deploy/service-builds/Dockerfile.redis": "1ace4ee7bc8f3fddcb680f367ffc0127436b44bb8a490c17c2e3976a2b195eba",
     "requirements/service-builds/.gitattributes": "2804281a76c3635e66dabadffc7212e07184a22816f277a03591b3297539fc64",
     "deploy/service-builds/.gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
-    "requirements/service-builds/NOTICE.md": "3cba2658c98fbe4299de38abc674f8ad5f423949e9220dae76782ad6ab56e154"
+    "requirements/service-builds/NOTICE.md": "5846407514929c27deaf9d70fa1a5bd3c4c2625d35ab0f0b85eff65829634c8b",
+    "requirements/service-builds/busybox/.gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
+    "requirements/service-builds/busybox/archive-paths.txt": "b820b60b757b17fadaeae4f747a5345310bcc19bcdbbbf60dbc1fbcdf5974751",
+    "requirements/service-builds/busybox/build.sh": "af52942b77f63312e1211a898d44283521ff090a8a3d429ffee6b33710e2153d",
+    "requirements/service-builds/busybox/inputs.lock": "10e5dad88b50cd0c53f745464430d998815f60306ee508dbf11fe31525ce30f6",
+    "requirements/service-builds/busybox/install.sh": "6b60f25b1e79aa2aacf109e5d599d5d4fa166d93bdc843c7d04e148591f36633",
+    "requirements/service-builds/busybox/package-paths.txt": "b7a3a284b1d059daeff498a0ad48ffeda3bf3454ad5288662718aa7782d67bee",
+    "requirements/service-builds/busybox/README.md": "62b19c2b2eb18bfcc316655fb734f86c42e44213029a10fd615a7740d2ab1240",
+    "requirements/service-builds/busybox/sources.sha256": "2efe1753f2856e427cdf2e15a6035ceade8a4cbe7206d62088ecaf9f9f00ff24",
+    "frontend/maintenance/busybox/.gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
+    "frontend/maintenance/busybox/archive-paths.txt": "b820b60b757b17fadaeae4f747a5345310bcc19bcdbbbf60dbc1fbcdf5974751",
+    "frontend/maintenance/busybox/build.sh": "af52942b77f63312e1211a898d44283521ff090a8a3d429ffee6b33710e2153d",
+    "frontend/maintenance/busybox/inputs.lock": "10e5dad88b50cd0c53f745464430d998815f60306ee508dbf11fe31525ce30f6",
+    "frontend/maintenance/busybox/install.sh": "6b60f25b1e79aa2aacf109e5d599d5d4fa166d93bdc843c7d04e148591f36633",
+    "frontend/maintenance/busybox/package-paths.txt": "b7a3a284b1d059daeff498a0ad48ffeda3bf3454ad5288662718aa7782d67bee",
+    "frontend/maintenance/busybox/README.md": "62b19c2b2eb18bfcc316655fb734f86c42e44213029a10fd615a7740d2ab1240",
+    "frontend/maintenance/busybox/sources.sha256": "2efe1753f2856e427cdf2e15a6035ceade8a4cbe7206d62088ecaf9f9f00ff24",
+    "frontend/Dockerfile": "09243e37f305732dab1fb6f5b744e18ce086f73d5a46168ddb397f21ce124d41",
+    "docker/install-debian-security.py": "9256e5988ca393bac94def05975a47dd663a5f61ba0deaef48f90e1d4c60f5f4",
+    "frontend/.gitattributes": "153d9b95d09617bb7217b62fd3aafb4520932dbe0847a52ea38f9310e8be3db4",
+    "docker/.gitattributes": "2dd8685f5d7fc91147bbbd0e18389f03d85f7406ae5c7bdbba5cd2932e4fdd5a"
   }
 }

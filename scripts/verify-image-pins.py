@@ -65,7 +65,29 @@ GO_DELTAS = {
                    ("golang.org/x/term v0.45.0", "golang.org/x/term v0.48.0")),
 }
 BUSYBOX = {release: dict.fromkeys(("busybox", "busybox-binsh", "ssl_client"), version)
-           for release, version in (("v3.24", "1.37.0-r32"), ("v3.21", "1.37.0-r15"))}
+           for release, version in (("v3.24", "1.37.0-r35"), ("v3.21", "1.37.0-r15"))}
+BUSYBOX_INPUT_FILES = {
+    ".gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
+    "archive-paths.txt": "b820b60b757b17fadaeae4f747a5345310bcc19bcdbbbf60dbc1fbcdf5974751",
+    "build.sh": "af52942b77f63312e1211a898d44283521ff090a8a3d429ffee6b33710e2153d",
+    "inputs.lock": "10e5dad88b50cd0c53f745464430d998815f60306ee508dbf11fe31525ce30f6",
+    "install.sh": "6b60f25b1e79aa2aacf109e5d599d5d4fa166d93bdc843c7d04e148591f36633",
+    "package-paths.txt": "b7a3a284b1d059daeff498a0ad48ffeda3bf3454ad5288662718aa7782d67bee",
+    "README.md": "62b19c2b2eb18bfcc316655fb734f86c42e44213029a10fd615a7740d2ab1240",
+    "sources.sha256": "2efe1753f2856e427cdf2e15a6035ceade8a4cbe7206d62088ecaf9f9f00ff24",
+}
+BUSYBOX_DIRECTORIES = ("requirements/service-builds/busybox", "frontend/maintenance/busybox")
+BUSYBOX_COMPONENT = {
+    "version": "1.37.0-r35", "aports_commit": "6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c",
+    "source_kinds": {"x86_64": "alpine-publisher", "aarch64": "project-rebuild"},
+    "patches": 49, "aports_files": 86, "build_dependencies": 46, "builder": "golang",
+    "publisher_index_sha256": "bf88cbf3c799be47d2b39a3837cd1216c7ae9264808c33e54870fb40dcb0ed26",
+    "build_dependency_index_sha256": "805741d8c4a72840dbcf6eff6da92bb8db5050841beb46fdfc2816d857a73ae2",
+    "publisher_key_sha256": "207e4696d3c05f7cb05966aee557307151f1f00217af4143c1bcaf33b8df733f",
+    "build_dependency_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+    "input_lock": "requirements/service-builds/busybox/inputs.lock",
+    "source_bundle": "/usr/share/shadai/busybox-source/SOURCE.tar.gz",
+}
 APK_VERSIONS = {"postgres": ("v3.24", {"zlib": "1.4-r0", "libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0",
                                       **BUSYBOX["v3.24"]}),
                 "clickhouse": ("v3.24", {"libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0", "zlib": "1.4-r0",
@@ -73,12 +95,9 @@ APK_VERSIONS = {"postgres": ("v3.24", {"zlib": "1.4-r0", "libcrypto3": "3.5.10-r
                 "redis": ("v3.21", {"libcrypto3": "3.3.7-r2", "libssl3": "3.3.7-r2", "zlib": "1.4-r0",
                                    **BUSYBOX["v3.21"]})}
 APK_BYTES = {
-    ("v3.24", "x86_64", "busybox"): ("5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b", 504768),
-    ("v3.24", "x86_64", "busybox-binsh"): ("d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b", 1565),
-    ("v3.24", "x86_64", "ssl_client"): ("4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739", 4683),
-    ("v3.24", "aarch64", "busybox"): ("eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00", 521968),
-    ("v3.24", "aarch64", "busybox-binsh"): ("532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5", 1542),
-    ("v3.24", "aarch64", "ssl_client"): ("35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97", 5068),
+    ("v3.24", "x86_64", "busybox"): ("a3b1ce37f7196f6996a01815b530cbabbef2240880d453302b5a6e5bc9f24dc2", 505165),
+    ("v3.24", "x86_64", "busybox-binsh"): ("be137b9cc3e728ce2535d1f32eaeb7700865e7595562c61a2962913e21bf7b6e", 1567),
+    ("v3.24", "x86_64", "ssl_client"): ("80d68aab6e9dbab419e3c0b1db4ad09ba3bd383fcb70661508fc2f1a2625bbcf", 4685),
     ("v3.21", "x86_64", "busybox"): ("67e1e173513bb4d066b8961c3c3c445822567a744d5ed3b3a2c1eb384077cd5c", 506066),
     ("v3.21", "x86_64", "busybox-binsh"): ("4954cf9708800af5ec91606b746e08e1553ea13b0e3a807e6147c06c5cdaa5bd", 1512),
     ("v3.21", "x86_64", "ssl_client"): ("478b3e128a19f09bd77344101f0ee212dfb7e9a4a4fa0044df6c308cda2778b9", 4642),
@@ -130,7 +149,7 @@ def _unique_service_manifest_object(pairs):
     return value
 
 
-def maintenance_recipe_labels(recipe: str) -> list[str]:
+def maintenance_recipe_labels(recipe: str, *, key_name: str = "io.shadai.maintenance.recipe") -> list[str]:
     """Read actual LABEL assignments; reject syntax outside the maintained recipe grammar."""
     values = []
     pending = ""
@@ -189,10 +208,83 @@ def maintenance_recipe_labels(recipe: str) -> list[str]:
                 raise ValueError("Malformed maintained recipe LABEL assignment")
         if not pairs or any(not key or "$" in key for key, _ in pairs):
             raise ValueError("Malformed or dynamic maintained recipe LABEL key")
-        values.extend(value for key, value in pairs if key == "io.shadai.maintenance.recipe")
+        values.extend(value for key, value in pairs if key == key_name)
     if pending:
         raise ValueError("Unfinished maintained recipe instruction")
     return values
+
+
+def _check_busybox_inputs(root: Path, manifest: dict, images: dict) -> None:
+    component = manifest.get("components", {}).get("busybox")
+    if component != BUSYBOX_COMPONENT or type(component) is not dict or any(
+            type(component.get(key)) is not int for key in ("patches", "aports_files", "build_dependencies")):
+        raise ValueError("BusyBox source rebuild must retain the exact reviewed native inputs")
+    for relative in BUSYBOX_DIRECTORIES:
+        directory = root / relative
+        if directory.is_symlink() or not directory.is_dir() or \
+                {path.name for path in directory.iterdir()} != set(BUSYBOX_INPUT_FILES):
+            raise ValueError("BusyBox helper mirror requires its complete regular-file allowlist")
+        for name, digest in BUSYBOX_INPUT_FILES.items():
+            path = directory / name
+            if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest or \
+                    path.read_bytes() != (root / BUSYBOX_DIRECTORIES[0] / name).read_bytes():
+                raise ValueError("BusyBox helper mirror differs from its reviewed immutable inputs")
+    readme = (root / BUSYBOX_DIRECTORIES[0] / "README.md").read_text(encoding="utf-8")
+    if images["golang"]["reference"] not in readme:
+        raise ValueError("BusyBox corresponding source must include the exact immutable native builder")
+    for relative, directory in ((images[name]["dockerfile"], BUSYBOX_DIRECTORIES[0])
+                                for name in ("postgres", "clickhouse")):
+        _check_busybox_stage(root / relative, directory, images["golang"]["reference"])
+    _check_busybox_stage(root / "frontend/Dockerfile", "maintenance/busybox", images["golang"]["reference"])
+    frontend = (root / "frontend/Dockerfile").read_text(encoding="utf-8")
+    versions = {"musl": "1.2.6-r3", "musl-utils": "1.2.6-r3", "zlib": "1.4-r0",
+                "libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0"}
+    _check_offline_apk_install(frontend, "frontend-security-packages", versions, busybox=True)
+    for arch in ("x86_64", "aarch64"):
+        for package, version in versions.items():
+            if APK_BYTES["v3.24", arch, package][0] not in frontend or \
+                    f"/v3.24/main/$arch/{package}-{version}.apk" not in frontend:
+                raise ValueError("Frontend is not bound to the reviewed native library bytes")
+
+
+def _check_busybox_stage(path: Path, directory: str, compiler: str) -> None:
+    original = path.read_text(encoding="utf-8")
+    recipe = original.replace("\\\n", "")
+    marker = f"FROM {compiler} AS busybox\n"
+    if recipe.count(marker) != 1:
+        raise ValueError("BusyBox requires its exact trusted native build stage")
+    body = recipe.split(marker)[1].split("\nFROM ", 1)[0].strip()
+    copied = " ".join(f"{directory}/{name}" for name in sorted(BUSYBOX_INPUT_FILES))
+    checks = " ".join(f"'{BUSYBOX_INPUT_FILES[name]}  /busybox-helper/{name}'"
+                      for name in sorted(BUSYBOX_INPUT_FILES))
+    expected = (f"COPY {copied} /busybox-helper/\n"
+                f"RUN printf '%s\\n' {checks} | sha256sum -c -     && sh /busybox-helper/build.sh fetch\n"
+                "RUN --network=none --mount=type=tmpfs,target=/root/.abuild     "
+                "sh /busybox-helper/build.sh build /out")
+    if body != expected:
+        raise ValueError("BusyBox helper stage must retain its exact context, offline build and tmpfs key")
+    source = ("amd64=alpine-publisher,arm64=project-rebuild;aports=" + BUSYBOX_COMPONENT["aports_commit"])
+    if maintenance_recipe_labels(original, key_name="io.shadai.maintenance.busybox") != ["1.37.0-r35"] or \
+            maintenance_recipe_labels(original, key_name="io.shadai.maintenance.busybox.source") != [source]:
+        raise ValueError("BusyBox labels must distinguish publisher bytes from the exact project rebuild")
+
+
+def _check_offline_apk_install(recipe: str, stage: str, versions: dict, *, busybox: bool) -> None:
+    recipe = recipe.replace("\\\n", "")
+    mounts = f"--mount=type=bind,from={stage},source=/packages,target=/packages,ro"
+    if busybox:
+        mounts += (r"\s+--mount=type=bind,from=busybox,source=/out,target=/busybox,ro"
+                   r"\s+--mount=type=bind,from=busybox,source=/busybox-helper,target=/busybox-helper,ro")
+    paths = " ".join(f"/packages/{package}.apk" for package in versions)
+    checks = " ".join(f"'{package}={version}'" for package, version in versions.items())
+    expected = (r"(?m)^RUN " + mounts + r"\s+apk add --no-network " + re.escape(paths) +
+                r"\s+&& apk info -e " + re.escape(checks))
+    if busybox:
+        expected += r"\s+&& sh /busybox-helper/install\.sh install /busybox"
+    expected += r"(?:\s+&&|\n)"
+    if "--allow-untrusted" in recipe or "apk upgrade" in recipe or not re.search(expected, recipe):
+        raise ValueError("Maintained APK installation must retain its exact read-only offline "
+                         "signature/version checks")
 
 
 def check_service_builds(root: Path, images: dict) -> dict:
@@ -210,9 +302,17 @@ def check_service_builds(root: Path, images: dict) -> dict:
     files.add("requirements/service-builds/prometheus/NOTICE")
     files |= {images[name]["dockerfile"] for name in SERVICES}
     files |= {"requirements/service-builds/.gitattributes", "deploy/service-builds/.gitattributes",
-              "requirements/service-builds/NOTICE.md"}
+              "requirements/service-builds/NOTICE.md", "frontend/Dockerfile", "docker/install-debian-security.py",
+              "frontend/.gitattributes", "docker/.gitattributes"}
+    files |= {f"{directory}/{name}" for directory in BUSYBOX_DIRECTORIES for name in BUSYBOX_INPUT_FILES}
     if set(manifest.get("files", {})) != files:
         raise ValueError("Maintained service inputs are missing or unexpected")
+    if manifest.get("toolchain") != {"version": "go1.27.5", "image": "golang", "goproxy": "https://proxy.golang.org",
+                                     "gosumdb": "sum.golang.org", "gotoolchain": "local"}:
+        raise ValueError("Maintained Go toolchain or checksum database mismatch")
+    if not images["golang"]["reference"].startswith("golang:1.27.5-alpine3.24@sha256:"):
+        raise ValueError("Maintained Go image must use the exact approved compiler version")
+    _check_busybox_inputs(root, manifest, images)
     for name, digest in manifest["files"].items():
         source = (root / name).resolve()
         if not source.is_relative_to(root.resolve()) or not isinstance(digest, str) or \
@@ -225,20 +325,18 @@ def check_service_builds(root: Path, images: dict) -> dict:
                 service.get("runtime_tag") != images[name]["reference"] or \
                 images[name]["reference"] != f"shadai/{name}:{version}-maintained.{RECIPE_VERSION}":
             raise ValueError(f"Maintained service recipe/reference mismatch: {name}")
-    if manifest.get("toolchain") != {"version": "go1.27.5", "image": "golang", "goproxy": "https://proxy.golang.org",
-                                     "gosumdb": "sum.golang.org", "gotoolchain": "local"}:
-        raise ValueError("Maintained Go toolchain or checksum database mismatch")
-    if not images["golang"]["reference"].startswith("golang:1.27.5-alpine3.24@sha256:"):
-        raise ValueError("Maintained Go image must use the exact approved compiler version")
     recipes = {name: (root / images[name]["dockerfile"]).read_text(encoding="utf-8") for name in SERVICES}
     for name, recipe in recipes.items():
         bases = re.findall(r"(?m)^FROM (\S+)", recipe)
-        if bases != [images["golang"]["reference"], images[name + "-base"]["reference"]]:
+        expected_bases = [images["golang"]["reference"], images[name + "-base"]["reference"]]
+        if name in {"postgres", "clickhouse"}:
+            expected_bases.insert(1, images["golang"]["reference"])
+        if bases != expected_bases:
             raise ValueError("Maintained recipe must use its exact compiler/fetch and service base images")
         if maintenance_recipe_labels(recipe) != [str(RECIPE_VERSION)]:
             raise ValueError("Maintained recipe label must use the approved global revision")
     components = manifest.get("components", {})
-    if type(components) is not dict or set(components) != set(GO_COMPONENTS):
+    if type(components) is not dict or set(components) != {*GO_COMPONENTS, "busybox"}:
         raise ValueError("Incomplete maintained source inventory")
     for name in GO_COMPONENTS:
         component = components[name]
@@ -306,38 +404,43 @@ def check_service_builds(root: Path, images: dict) -> dict:
         if type(packages[name]) is not dict or any(type(key) is not str for key in packages[name]) or \
                 set(packages[name]) != {"x86_64", "aarch64"}:
             raise ValueError("Maintained APKs require both native architectures")
-        recipe = recipes[name].replace("\\\n", "")
         stage = "build" if name == "postgres" else "packages"
-        mount = f"--mount=type=bind,from={stage},source=/packages,target=/packages,ro"
-        apk_paths = " ".join(f"/packages/{package}.apk" for package in versions)
-        checks = " ".join(f"'{package}={version}'" for package, version in versions.items())
-        if "--allow-untrusted" in recipe or "apk upgrade" in recipe or \
-                not re.search(r"(?m)^RUN " + re.escape(mount) + r"\s+apk add --no-network " +
-                              re.escape(apk_paths) + r"\s+&& apk info -e " + re.escape(checks) +
-                              r"(?:\s+&&|\n)", recipe):
-            raise ValueError("Maintained APK installation must retain its exact read-only offline "
-                             "signature/version checks")
+        rebuilt = alpine == "v3.24"
+        installed = {package: version for package, version in versions.items()
+                     if not rebuilt or package not in BUSYBOX[alpine]}
+        _check_offline_apk_install(recipes[name], stage, installed, busybox=rebuilt)
         for arch, values in packages[name].items():
-            fields = {"url", "sha256", "bytes", "architecture", "version", "package", "signature_members"}
             if type(values) is not list or len(values) != len(versions) or any(
-                    type(value) is not dict or any(type(key) is not str for key in value) or set(value) != fields or
-                    any(type(value[field]) is not str for field in fields - {"bytes", "signature_members"}) or
-                    type(value["bytes"]) is not int or type(value["signature_members"]) is not list or
-                    any(type(signature) is not str for signature in value["signature_members"])
-                    for value in values) or \
+                    type(value) is not dict or any(type(key) is not str for key in value) or
+                    type(value.get("package")) is not str for value in values) or \
                     {value["package"] for value in values} != set(versions):
-                raise ValueError("Maintained APKs require the exact typed seven-field package coverage")
+                raise ValueError("Maintained APKs require the exact typed native package coverage")
             key = "6165ee59" if arch == "x86_64" else "616ae350"
             for value in values:
                 package = value["package"]
                 version = versions[package]
+                if rebuilt and arch == "aarch64" and package in BUSYBOX[alpine]:
+                    if value != {"architecture": arch, "version": version, "package": package,
+                                 "source_kind": "project-rebuild", "component": "busybox"}:
+                        raise ValueError("BusyBox ARM output must declare its exact project-rebuilt identity")
+                    continue
+                fields = {"url", "sha256", "bytes", "architecture", "version", "package", "signature_members"}
+                if set(value) != fields or any(type(value[field]) is not str
+                        for field in fields - {"bytes", "signature_members"}) or type(value["bytes"]) is not int or \
+                        type(value["signature_members"]) is not list or any(
+                            type(signature) is not str for signature in value["signature_members"]):
+                    raise ValueError("Publisher APKs require the exact typed seven-field package coverage")
                 url = f"https://dl-cdn.alpinelinux.org/alpine/{alpine}/main/{arch}/{package}-{version}.apk"
                 signature = f".SIGN.RSA.alpine-devel@lists.alpinelinux.org-{key}.rsa.pub"
                 digest, size = APK_BYTES[alpine, arch, package]
                 if value != {"architecture": arch, "version": version, "package": package, "url": url,
                              "sha256": digest, "bytes": size, "signature_members": [signature]}:
                     raise ValueError("Maintained APK publisher, architecture, hash or signature mismatch")
-                if value["sha256"] not in recipes[name] or \
+                if rebuilt and package in BUSYBOX[alpine]:
+                    inputs = (root / BUSYBOX_COMPONENT["input_lock"]).read_text(encoding="utf-8")
+                    if f"amd64 {digest} {size} publisher/{package}.apk {url}\n" not in inputs:
+                        raise ValueError("BusyBox publisher bytes are not bound to the exact input lock")
+                elif value["sha256"] not in recipes[name] or \
                         f"/{alpine}/main/$arch/{package}-{version}.apk" not in recipes[name]:
                     raise ValueError("Maintained recipe is not bound to the exact native APK bytes")
     return manifest
@@ -355,6 +458,8 @@ def _check_apk_archives(packages: dict) -> None:
     for architectures in packages.values():
         for records in architectures.values():
             for record in records:
+                if record.get("source_kind") == "project-rebuild":
+                    continue  # No publisher APK URL or deterministic ephemeral-signed output bytes exist.
                 url = record["url"]
                 if url in checked:
                     continue

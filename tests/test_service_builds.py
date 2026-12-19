@@ -44,7 +44,8 @@ def load_models():
 def service_tree(tmp_path):
     for directory in ("requirements", "docker", "deploy/service-builds"):
         shutil.copytree(ROOT / directory, tmp_path / directory)
-    for filename in ("frontend/Dockerfile", "deploy/qualification/compose.yaml"):
+    shutil.copytree(ROOT / "frontend/maintenance", tmp_path / "frontend/maintenance")
+    for filename in ("frontend/Dockerfile", "frontend/.gitattributes", "deploy/qualification/compose.yaml"):
         target = tmp_path / filename
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / filename, target)
@@ -83,6 +84,9 @@ def test_archive_verification_downloads_each_native_package_once(monkeypatch):
     for native in packages.values():
         for entries in native.values():
             for entry in entries:
+                if entry.get("source_kind") == "project-rebuild":
+                    assert "url" not in entry
+                    continue
                 payload = entry["url"].encode()
                 entry.update(bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest())
                 expected.add(entry["url"])
@@ -261,7 +265,7 @@ def test_native_package_matrix_has_the_reviewed_patch_versions(service, arch):
         if entry["package"] in {"musl", "musl-utils"}:
             assert service == "clickhouse" and entry["version"] == "1.2.6-r3"
         elif entry["package"] in busybox:
-            assert entry["version"] == ("1.37.0-r15" if service == "redis" else "1.37.0-r32")
+            assert entry["version"] == ("1.37.0-r15" if service == "redis" else "1.37.0-r35")
         elif entry["package"] != "zlib":
             assert entry["version"] == ("3.3.7-r2" if service == "redis" else "3.5.10-r0")
 
@@ -697,12 +701,20 @@ def test_frontend_uses_the_same_native_alpine_packages_as_clickhouse(arch):
     manifest = PINS.check_service_builds(ROOT, PINS.inventory())
     entries = {item["package"]: item for item in manifest["packages"]["clickhouse"][arch]}
     for package, entry in entries.items():
+        if package in PINS.BUSYBOX["v3.24"]:
+            assert "sh /busybox-helper/install.sh install /busybox" in recipe
+            if arch == "aarch64":
+                assert entry == {"package": package, "architecture": arch, "version": "1.37.0-r35",
+                                 "source_kind": "project-rebuild", "component": "busybox"}
+            else:
+                inputs = (ROOT / PINS.BUSYBOX_COMPONENT["input_lock"]).read_text()
+                assert entry["sha256"] in inputs and entry["url"] in inputs
+            continue
         assert entry["sha256"] in native
         assert entry["url"].replace("/" + arch + "/", "/$arch/") in recipe
         assert f"'{package}={entry['version']}'" in recipe
     install = ("apk add --no-network /packages/musl.apk /packages/musl-utils.apk /packages/zlib.apk "
-               "/packages/libcrypto3.apk /packages/libssl3.apk /packages/busybox.apk "
-               "/packages/busybox-binsh.apk /packages/ssl_client.apk")
+               "/packages/libcrypto3.apk /packages/libssl3.apk")
     assert install in recipe
     assert "--allow-untrusted" not in recipe
 
@@ -867,7 +879,7 @@ def test_go_purl_queries_carry_the_manifest_module_versions_of_the_reviewed_sour
     # release numbers equal their module versions. CPE queries keep the release number that NVD CPEs use.
     scanner = load("component_scanner")
     components = json.loads((ROOT / "requirements/service-builds/manifest.json").read_bytes())["components"]
-    assert set(scanner.MODULE_VERSIONS) == set(scanner.RELEASES) == set(components)
+    assert set(scanner.MODULE_VERSIONS) == set(scanner.RELEASES) == set(components) - {"busybox"}
     assert scanner.MODULE_VERSIONS["prometheus"] == components["prometheus"]["module_version"] == "v0.315.0"
     assert scanner.RELEASES["prometheus"] == components["prometheus"]["tag"].removeprefix("v") == "3.15.0"
     for name in ("gosu", "node-exporter"):
@@ -878,3 +890,79 @@ def test_go_purl_queries_carry_the_manifest_module_versions_of_the_reviewed_sour
         if claim["observed_unversioned"]:
             assert claim["queries"][0] == "pkg:golang/github.com/prometheus/prometheus@v0.315.0"
             assert claim["queries"][1] == "cpe:2.3:a:prometheus:prometheus:3.15.0:*:*:*:*:*:*:*"
+
+
+@pytest.mark.parametrize("directory", PINS.BUSYBOX_DIRECTORIES)
+@pytest.mark.parametrize("mutation", ["missing", "extra", "changed", "rehashed", "nested-directory"])
+def test_busybox_helper_allowlist_and_reviewed_bytes_fail_closed(service_tree, directory, mutation):
+    folder = service_tree / directory
+    path = folder / "inputs.lock"
+    if mutation == "missing":
+        path.unlink()
+    elif mutation == "extra":
+        (folder / "unexpected.txt").write_text("unreviewed")
+    elif mutation == "nested-directory":
+        (folder / "unexpected").mkdir()
+    else:
+        path.write_bytes(path.read_bytes() + b"\n# substituted\n")
+        if mutation == "rehashed":
+            name = f"{directory}/inputs.lock"
+            edit_manifest(service_tree, lambda data: data["files"].update(
+                {name: hashlib.sha256(path.read_bytes()).hexdigest()}))
+    with pytest.raises(ValueError, match="BusyBox helper"):
+        PINS.check_references(service_tree)
+
+
+@pytest.mark.parametrize("mutation", ["version", "architecture", "publisher-claim", "extra-output", "legacy-hash",
+                                     "missing-component", "patch-count-float", "dependency-count-bool"])
+def test_busybox_generated_arm_identity_never_claims_publisher_output_pins(service_tree, mutation):
+    def mutate(data):
+        entries = data["packages"]["postgres"]["aarch64"]
+        entry = next(item for item in entries if item["package"] == "busybox")
+        if mutation == "version":
+            entry["version"] = "1.37.0-r32"
+        elif mutation == "architecture":
+            entry["architecture"] = "x86_64"
+        elif mutation == "publisher-claim":
+            entry["source_kind"] = "alpine-publisher"
+        elif mutation == "extra-output":
+            entries.append({**entry, "package": "busybox-extras"})
+        elif mutation == "legacy-hash":
+            entry.update(sha256="a" * 64, bytes=123, url="https://example.invalid/busybox.apk")
+        elif mutation == "missing-component":
+            del data["components"]["busybox"]
+        elif mutation == "patch-count-float":
+            data["components"]["busybox"]["patches"] = 49.0
+        else:
+            data["components"]["busybox"]["build_dependencies"] = True
+    edit_manifest(service_tree, mutate)
+    with pytest.raises(ValueError):
+        PINS.check_references(service_tree)
+
+
+@pytest.mark.parametrize("recipe_name", ["deploy/service-builds/Dockerfile.postgres",
+    "deploy/service-builds/Dockerfile.clickhouse", "frontend/Dockerfile"])
+@pytest.mark.parametrize("mutation", ["wrong-context", "unbound-hash", "online-compile", "missing-tmpfs",
+    "extra-stage-command", "writable-apks", "wrong-stage", "fresh-helper", "false-provenance"])
+def test_rehashed_busybox_recipe_cannot_change_its_trusted_handoff(service_tree, recipe_name, mutation):
+    path = service_tree / recipe_name
+    recipe = path.read_text()
+    changes = {
+        "wrong-context": ("busybox/.gitattributes", "busybox/unreviewed.txt"),
+        "unbound-hash": (PINS.BUSYBOX_INPUT_FILES["install.sh"], "0" * 64),
+        "online-compile": ("--network=none", "--network=default"),
+        "missing-tmpfs": ("--mount=type=tmpfs,target=/root/.abuild", ""),
+        "extra-stage-command": ("sh /busybox-helper/build.sh build /out",
+                                "sh /busybox-helper/build.sh build /out\nRUN true"),
+        "writable-apks": ("target=/busybox,ro", "target=/busybox,rw"),
+        "wrong-stage": ("from=busybox,source=/out", "from=build,source=/out"),
+        "fresh-helper": ("from=busybox,source=/busybox-helper", "source=frontend/maintenance/busybox"),
+        "false-provenance": ("arm64=project-rebuild", "arm64=alpine-publisher"),
+    }
+    before, after = changes[mutation]
+    assert before in recipe
+    path.write_text(recipe.replace(before, after))
+    edit_manifest(service_tree, lambda data: data["files"].update(
+        {recipe_name: hashlib.sha256(path.read_bytes()).hexdigest()}))
+    with pytest.raises(ValueError):
+        PINS.check_references(service_tree)

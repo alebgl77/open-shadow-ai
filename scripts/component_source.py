@@ -21,6 +21,12 @@ PG_ENV = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "
 GZIP_TYPES = {"application/vnd.docker.image.rootfs.diff.tar.gzip", "application/vnd.oci.image.layer.v1.tar+gzip"}
 LAYER_TYPES = GZIP_TYPES | {"application/vnd.oci.image.layer.v1.tar", "application/vnd.oci.image.layer.v1.tar+zstd"}
 BUSYBOX_ENV = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
+BUSYBOX_FILES = (".gitattributes", "README.md", "archive-paths.txt", "build.sh", "inputs.lock", "install.sh",
+                 "package-paths.txt", "sources.sha256")
+BUSYBOX_DIRECTORY = "requirements/service-builds/busybox"
+BUSYBOX_BUILD_FLAGS = "--network=none --mount=type=tmpfs,target=/root/.abuild"
+BUSYBOX_MOUNTS = ("--mount=type=bind,from=busybox,source=/out,target=/busybox,ro",
+                  "--mount=type=bind,from=busybox,source=/busybox-helper,target=/busybox-helper,ro")
 # Component, exact release commit, SHA256 of the pinned source archive (GitHub release archive for
 # gosu/node_exporter, publisher Go module zip for Prometheus) and the runtime binaries it produces.
 SOURCES = {
@@ -65,12 +71,43 @@ def source_identifier(reference):
     return "docker-image://" + reference
 
 
+def maintenance_inputs(root, manifest, recipe):
+    """The typed graph consumes these exact checked bytes before either helper is executed."""
+    result = {}
+    for filename in BUSYBOX_FILES:
+        name = f"{BUSYBOX_DIRECTORY}/{filename}"
+        path = root / name
+        if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+            raise ValueError("Source projection BusyBox consumed-input hash mismatch")
+        digest = sha(path.read_bytes())
+        if digest != manifest["files"].get(name) or \
+                f"'{digest}  /busybox-helper/{filename}'".encode() not in recipe:
+            raise ValueError("Source projection BusyBox consumed-input hash mismatch")
+        result[name] = digest
+    return result
+
+
+def base_go_environment(compiler):
+    return go_environment(compiler)[:2] + ["GOTOOLCHAIN=local", "GOPATH=/go"]
+
+
+def context_source(dockerignore, paths):
+    excluded = [line.strip().strip("/") for line in dockerignore.decode("utf-8").splitlines()
+                if line.strip() and not line.lstrip().startswith("#")]
+    return {"source": {"identifier": "local://context", "attrs": {
+        "local.excludepatterns": json.dumps(excluded, separators=(",", ":")),
+        "local.followpaths": json.dumps(sorted(paths), separators=(",", ":")),
+        "local.sharedkeyhint": "context"}}}
+
+
 def expected_graph(recipe, dockerignore, platform, component):
     """Exact ports, actions, commands, environment and mounts for the closed recipes."""
     instructions = recipe.decode("utf-8").replace("\\\n", "").splitlines()
     runs = [line[4:] for line in instructions if line.startswith("RUN ")]
     bases = [line.split()[1] for line in instructions if line.startswith("FROM ")]
-    if len(runs) != 3 or len(bases) != 2:
+    rebuilt = " AS busybox\n" in recipe.decode("utf-8")
+    if rebuilt and (component != "gosu" or len(runs) != 5 or len(bases) != 3 or bases[0] != bases[1]) or \
+            not rebuilt and (len(runs) != 3 or len(bases) != 2):
         raise ValueError("Unsupported maintained recipe template")
     native_platform = {"Architecture": platform.split("/")[1], "OS": "linux"}
     go_env = go_environment(bases[0])
@@ -94,25 +131,22 @@ def expected_graph(recipe, dockerignore, platform, component):
                            "allowEmptyWildcard": True, "createDestPath": True, "timestamp": -1}}}
 
     def run(command, environment, cwd="/src", user=None):
-        meta = {"args": ["/bin/sh", "-c", command], "env": environment, "cwd": cwd,
+        meta = {"args": ["/bin/sh", "-c", command], "env": list(environment), "cwd": cwd,
                 "removeMountStubsRecursive": True}
         if user:
             meta["user"] = user
         return {"exec": {"meta": meta, "mounts": [{"dest": "/"}]}}
 
-    add({"source": {"identifier": source_identifier(bases[1])}}, native=True)
+    add({"source": {"identifier": source_identifier(bases[-1])}}, native=True)
     add({"source": {"identifier": source_identifier(bases[0])}}, native=True)
     add({"file": {"actions": [{"input": 0, "secondaryInput": -1, "output": 0,
          "Action": {"mkdir": {"path": "/src", "mode": 493, "makeParents": True, "timestamp": -1}}}]}}, ["step1:0"])
     add(run(runs[0], go_env), ["step2:0"], native=True)
     directory = f"requirements/service-builds/{component}"
-    # Docker's ignore parser removes a leading/trailing slash for these fixed patterns.
-    excluded = [line.strip().strip("/") for line in dockerignore.decode("utf-8").splitlines()
-                if line.strip() and not line.lstrip().startswith("#")]
-    add({"source": {"identifier": "local://context", "attrs": {
-        "local.excludepatterns": json.dumps(excluded, separators=(",", ":")),
-        "local.followpaths": json.dumps([f"{directory}/{file}" for file in ("go.mod", "go.sum", "modules.txt")],
-                                       separators=(",", ":")), "local.sharedkeyhint": "context"}}})
+    paths = [f"{directory}/{file}" for file in ("go.mod", "go.sum", "modules.txt")]
+    if rebuilt:
+        paths += [f"{BUSYBOX_DIRECTORY}/{file}" for file in BUSYBOX_FILES]
+    add(context_source(dockerignore, paths))
     add({"file": {"actions": [copy(f"/{directory}/go.mod", "/src/", output_port=-1),
          copy(f"/{directory}/go.sum", "/src/", input_port=2)]}}, ["step3:0", "step4:0"])
     add({"file": {"actions": [copy(f"/{directory}/modules.txt", "/locked-modules.txt")]}}, ["step5:0", "step4:0"])
@@ -134,19 +168,42 @@ def expected_graph(recipe, dockerignore, platform, component):
     add({"file": {"actions": [copy("/usr/local/go/LICENSE", licenses + "GO-LICENSE")]}}, ["step9:0", "step7:0"])
     add({"file": {"actions": [copy("/out/GO-MODULES.txt", licenses, output_port=-1),
          copy("/out/THIRD-PARTY-NOTICES.txt", licenses, input_port=2)]}}, ["step10:0", "step7:0"])
-    final_command = runs[2]
+    if rebuilt:
+        pairs = [(f"/{BUSYBOX_DIRECTORY}/{file}", "/busybox-helper/") for file in BUSYBOX_FILES]
+        add({"file": {"actions": copies(pairs)}}, ["step1:0", "step4:0"])
+        add(run(runs[2], base_go_environment(bases[0]), cwd="/go"), ["step12:0"], native=True)
+        if not runs[3].startswith(BUSYBOX_BUILD_FLAGS + " "):
+            raise ValueError("Unsupported BusyBox offline key mount")
+        compile_run = run(runs[3][len(BUSYBOX_BUILD_FLAGS):].lstrip(), base_go_environment(bases[0]), cwd="/go")
+        compile_run["exec"]["network"] = 2
+        compile_run["exec"]["mounts"].append({"input": -1, "dest": "/root/.abuild", "output": -1,
+                                              "mountType": 4, "TmpfsOpt": {}})
+        add(compile_run, ["step13:0"], native=True)
+    final_command = runs[-1]
     final_inputs = ["step11:0"]
     final_run = run(final_command, final_env, cwd=final_cwd, user=final_user)
     if component == "gosu" and final_command.startswith("--mount="):
         mount, command = final_command.split(None, 1)
         if mount != "--mount=type=bind,from=build,source=/packages,target=/packages,ro":
             raise ValueError("Unsupported maintained PostgreSQL package mount")
+        if rebuilt:
+            for expected_mount in BUSYBOX_MOUNTS:
+                actual_mount, command = command.lstrip().split(None, 1)
+                if actual_mount != expected_mount:
+                    raise ValueError("Unsupported maintained BusyBox read-only handoff")
         final_run["exec"]["meta"]["args"][-1] = command
+        if rebuilt:
+            final_run["exec"]["mounts"] += [
+                {"dest": "/busybox", "input": 1, "output": -1, "readonly": True, "selector": "/out"},
+                {"dest": "/busybox-helper", "input": 1, "output": -1, "readonly": True,
+                 "selector": "/busybox-helper"}]
+            final_inputs.append("step14:0")
         final_run["exec"]["mounts"].append(
-            {"dest": "/packages", "input": 1, "output": -1, "readonly": True, "selector": "/packages"})
+            {"dest": "/packages", "input": 2 if rebuilt else 1, "output": -1,
+             "readonly": True, "selector": "/packages"})
         final_inputs.append("step7:0")
     add(final_run, final_inputs, native=True)
-    add({}, ["step12:0"], terminal=True)
+    add({}, ["step15:0" if rebuilt else "step12:0"], terminal=True)
     return graph
 
 
@@ -215,6 +272,8 @@ def bind(predicate, *, service, platform, selected_manifest, root, service_manif
         raise ValueError("Source projection build invocation differs from reviewed template")
     graph = config.get("llbDefinition")
     expected = expected_graph(recipe, (root / ".dockerignore").read_bytes(), platform, component)
+    rebuilt = component == "gosu" and len(expected) == 17
+    maintenance_hashes = maintenance_inputs(root, service_manifest, recipe) if rebuilt else {}
     if not typed_equal(graph, expected):
         raise ValueError("Source projection BuildKit dataflow differs from reviewed recipe")
     mapping = config.get("digestMapping")
@@ -223,7 +282,8 @@ def bind(predicate, *, service, platform, selected_manifest, root, service_manif
             any(not isinstance(k, str) or len(k) != 71 or not k.startswith("sha256:") or
                 any(c not in "0123456789abcdef" for c in k[7:]) for k in mapping):
         raise ValueError("Ambiguous source projection node identities")
-    alternatives = metadata.get("layers", {}).get("step12:0")
+    rootfs_output = expected[-2]["id"] + ":0"
+    alternatives = metadata.get("layers", {}).get(rootfs_output)
     if not isinstance(alternatives, list) or len(alternatives) != 1 or not isinstance(alternatives[0], list):
         raise ValueError("Ambiguous terminal source projection layer stack")
     layers = selected_manifest.get("layers")
@@ -239,7 +299,7 @@ def bind(predicate, *, service, platform, selected_manifest, root, service_manif
         raise ValueError("Source projection terminal layer descriptor mismatch")
     previous_size = None
     binary_copy_layer = None
-    for step in range(8, 13):
+    for step in ([8, 9, 10, 11, 15] if rebuilt else range(8, 13)):
         candidates = metadata.get("layers", {}).get(f"step{step}:0")
         if not isinstance(candidates, list) or len(candidates) != 1 or not isinstance(candidates[0], list) or \
                 not candidates[0] or len(candidates[0]) > len(layers) or \
@@ -259,14 +319,17 @@ def bind(predicate, *, service, platform, selected_manifest, root, service_manif
             "binary_copy_layer": binary_copy_layer, "dockerignore_sha256": sha((root / ".dockerignore").read_bytes()),
             "checkout_commit": expected_source["commit"], "repository": expected_source["repository"],
             "vcs_evidence_kind": "unauthenticated_observed_buildkit_hints",
-            "terminal": "step13", "rootfs_output": "step12:0",
+            "terminal": expected[-1]["id"], "rootfs_output": rootfs_output,
+            **({"maintenance_input_hashes": maintenance_hashes} if maintenance_hashes else {}),
             "build_graph_sha256": sha(json.dumps(graph, sort_keys=True, separators=(",", ":")).encode())}
 
 
-def expected_clickhouse_graph(recipe, platform):
+def expected_clickhouse_graph(recipe, platform, dockerignore=None):
     instructions = recipe.decode("utf-8").replace("\\\n", "").splitlines()
     runs = [line[4:] for line in instructions if line.startswith("RUN ")]
     bases = [line.split()[1] for line in instructions if line.startswith("FROM ")]
+    if " AS busybox\n" in recipe.decode("utf-8"):
+        return expected_clickhouse_busybox_graph(runs, bases, platform, dockerignore)
     mount = "--mount=type=bind,from=packages,source=/packages,target=/packages,ro"
     if len(runs) != 2 or len(bases) != 2 or runs[1].split(None, 1)[0] != mount:
         raise ValueError("Unsupported declared principal recipe template")
@@ -277,7 +340,7 @@ def expected_clickhouse_graph(recipe, platform):
             value["inputs"] = inputs
         return value
     def run(command, environment, cwd, mounts):
-        return {"exec": {"meta": {"args": ["/bin/sh", "-c", command], "cwd": cwd, "env": environment,
+        return {"exec": {"meta": {"args": ["/bin/sh", "-c", command], "cwd": cwd, "env": list(environment),
                                   "removeMountStubsRecursive": True}, "mounts": mounts}}
     return [node(0, {"source": {"identifier": "docker-image://docker.io/" + bases[1]}}),
             node(1, {"source": {"identifier": source_identifier(bases[0])}}),
@@ -290,6 +353,66 @@ def expected_clickhouse_graph(recipe, platform):
                 {"dest": "/packages", "input": 1, "output": -1, "readonly": True, "selector": "/packages"}]),
                  ["step0:0", "step2:0"]),
             {"id": "step4", "inputs": ["step3:0"], "op": {"Op": {}}}]
+
+
+def expected_clickhouse_busybox_graph(runs, bases, platform, dockerignore):
+    """The closed native compiler/context/three-mount branch introduced by maintenance 8."""
+    if len(runs) != 4 or len(bases) != 3 or bases[0] != bases[1] or type(dockerignore) is not bytes:
+        raise ValueError("Unsupported declared principal BusyBox recipe template")
+    native = {"Architecture": platform.split("/")[1], "OS": "linux"}
+    graph = []
+
+    def add(body, inputs=None, *, platform_bound=False, terminal=False):
+        op = {"Op": body}
+        if not terminal:
+            op["constraints"] = {}
+        if platform_bound:
+            op["platform"] = native
+        node = {"id": f"step{len(graph)}", "op": op}
+        if inputs:
+            node["inputs"] = inputs
+        graph.append(node)
+
+    def run(command, environment, cwd="/go"):
+        return {"exec": {"meta": {"args": ["/bin/sh", "-c", command], "env": list(environment), "cwd": cwd,
+                                  "removeMountStubsRecursive": True}, "mounts": [{"dest": "/"}]}}
+
+    add({"source": {"identifier": source_identifier(bases[-1])}}, platform_bound=True)
+    add({"source": {"identifier": source_identifier(bases[0])}}, platform_bound=True)
+    add(context_source(dockerignore, [f"{BUSYBOX_DIRECTORY}/{name}" for name in BUSYBOX_FILES]))
+    actions = []
+    for index, name in enumerate(BUSYBOX_FILES):
+        actions.append({"input": 0 if index == 0 else index + 1, "secondaryInput": 1,
+                        "output": 0 if index == len(BUSYBOX_FILES) - 1 else -1, "Action": {"copy": {
+                            "src": f"/{BUSYBOX_DIRECTORY}/{name}", "dest": "/busybox-helper/", "mode": -1,
+                            "followSymlink": True, "dirCopyContents": True, "allowWildcard": True,
+                            "allowEmptyWildcard": True, "createDestPath": True, "timestamp": -1}}})
+    add({"file": {"actions": actions}}, ["step1:0", "step2:0"])
+    add(run(runs[1], base_go_environment(bases[0])), ["step3:0"], platform_bound=True)
+    if not runs[2].startswith(BUSYBOX_BUILD_FLAGS + " "):
+        raise ValueError("Unsupported declared principal BusyBox offline key mount")
+    compile_run = run(runs[2][len(BUSYBOX_BUILD_FLAGS):].lstrip(), base_go_environment(bases[0]))
+    compile_run["exec"]["network"] = 2
+    compile_run["exec"]["mounts"].append({"input": -1, "dest": "/root/.abuild", "output": -1,
+                                          "mountType": 4, "TmpfsOpt": {}})
+    add(compile_run, ["step4:0"], platform_bound=True)
+    add(run(runs[0], base_go_environment(bases[0]) + ["TARGETARCH=" + platform.split("/")[1]]),
+        ["step1:0"], platform_bound=True)
+    command = runs[3]
+    expected_mounts = ("--mount=type=bind,from=packages,source=/packages,target=/packages,ro", *BUSYBOX_MOUNTS)
+    for expected in expected_mounts:
+        actual, command = command.lstrip().split(None, 1)
+        if actual != expected:
+            raise ValueError("Unsupported declared principal BusyBox read-only handoff")
+    final = run(command, [*BUSYBOX_ENV, "LANG=en_US.UTF-8", "LANGUAGE=en_US:en", "LC_ALL=en_US.UTF-8", "TZ=UTC",
+                         "CLICKHOUSE_CONFIG=/etc/clickhouse-server/config.xml"], cwd="/")
+    final["exec"]["mounts"] += [
+        {"dest": "/busybox", "input": 1, "output": -1, "readonly": True, "selector": "/out"},
+        {"dest": "/busybox-helper", "input": 1, "output": -1, "readonly": True, "selector": "/busybox-helper"},
+        {"dest": "/packages", "input": 2, "output": -1, "readonly": True, "selector": "/packages"}]
+    add(final, ["step0:0", "step5:0", "step6:0"], platform_bound=True)
+    add({}, ["step7:0"], terminal=True)
+    return graph
 
 
 def bind_clickhouse(predicate, *, platform, selected_manifest, root, service_manifest, expected_source, expected_ci):
@@ -320,13 +443,16 @@ def bind_clickhouse(predicate, *, platform, selected_manifest, root, service_man
             expected_source["commit"] or metadata.get("vcs", {}).get("source") != url or any(
             internal.get("github_" + key) != value for key, value in expected_ci.items()):
         raise ValueError("Declared principal invocation/native CI identity differs")
-    expected_graph = expected_clickhouse_graph(recipe, platform)
+    dockerignore = (root / ".dockerignore").read_bytes() if " AS busybox\n" in recipe.decode("utf-8") else None
+    expected_graph = expected_clickhouse_graph(recipe, platform, dockerignore)
+    maintenance_hashes = maintenance_inputs(root, service_manifest, recipe) if len(expected_graph) == 9 else {}
     config = internal.get("buildConfig", {})
     graph = config.get("llbDefinition")
     if not typed_equal(graph, expected_graph):
         raise ValueError("Declared principal BuildKit dataflow differs")
     mapping = config.get("digestMapping")
-    if not isinstance(mapping, dict) or len(mapping) != 5 or set(mapping.values()) != {n["id"] for n in graph} or \
+    if not isinstance(mapping, dict) or len(mapping) != len(expected_graph) or \
+            set(mapping.values()) != {n["id"] for n in graph} or \
             any(not re.fullmatch(r"sha256:[a-f0-9]{64}", name) for name in mapping):
         raise ValueError("Declared principal node identities differ")
     images = json.loads((root / "requirements/images.json").read_bytes())
@@ -342,7 +468,8 @@ def bind_clickhouse(predicate, *, platform, selected_manifest, root, service_man
         raise ValueError("Declared principal official base/tool/platform bindings differ")
     layers = selected_manifest["layers"]
     stacks = metadata.get("layers", {})
-    for name, terminal in (("step0:0", False), ("step3:0", True)):
+    rootfs_output = expected_graph[-2]["id"] + ":0"
+    for name, terminal in (("step0:0", False), (rootfs_output, True)):
         choices = stacks.get(name)
         if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], list) or not choices[0] or \
                 len(choices[0]) != len(layers) - (0 if terminal else 1):
@@ -357,7 +484,8 @@ def bind_clickhouse(predicate, *, platform, selected_manifest, root, service_man
             "publisher_signature": "unverified", "recipe": path, "recipe_sha256": sha(recipe),
             "functional_version": "25.8.33.6", "publisher_base": references[0], "platform": platform,
             "checkout_commit": expected_source["commit"], "repository": expected_source["repository"],
-            "ci": expected_ci, "terminal": "step4", "rootfs_output": "step3:0",
+            "ci": expected_ci, "terminal": expected_graph[-1]["id"], "rootfs_output": rootfs_output,
+            **({"maintenance_input_hashes": maintenance_hashes} if maintenance_hashes else {}),
             "build_graph_sha256": sha(json.dumps(graph, sort_keys=True, separators=(",", ":")).encode())}
 
 

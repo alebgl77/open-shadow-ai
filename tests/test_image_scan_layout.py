@@ -45,6 +45,10 @@ def harness(tmp_path, monkeypatch):
     shutil.copytree(ROOT / 'requirements', root / 'requirements')
     shutil.copytree(ROOT / 'deploy/service-builds', root / 'deploy/service-builds')
     shutil.copytree(ROOT / 'scripts', root / 'scripts')
+    shutil.copytree(ROOT / 'docker', root / 'docker')
+    shutil.copytree(ROOT / 'frontend/maintenance', root / 'frontend/maintenance')
+    for name in ('Dockerfile', '.gitattributes'):
+        shutil.copyfile(ROOT / 'frontend' / name, root / 'frontend' / name)
     (root / '.github/workflows').mkdir(parents=True)
     shutil.copy2(ROOT / '.github/workflows/ci.yml', root / '.github/workflows/ci.yml')
     shutil.copy2(ROOT / '.dockerignore', root / '.dockerignore')
@@ -166,10 +170,11 @@ def harness(tmp_path, monkeypatch):
             predicate = result['provenance']['statement']['predicate']
             metadata = predicate['runDetails']['metadata']['buildkit_metadata']
             metadata['source']['infos'][0]['data'] = base64.b64encode(recipe).decode()
-            graph = SOURCE.expected_clickhouse_graph(recipe, 'linux/amd64') if state.component == 'clickhouse' else \
+            graph = SOURCE.expected_clickhouse_graph(recipe, 'linux/amd64', (root / '.dockerignore').read_bytes()) \
+                if state.component == 'clickhouse' else \
                 SOURCE.expected_graph(recipe, (root / '.dockerignore').read_bytes(), 'linux/amd64',
                                       'gosu' if state.component == 'postgres' else state.component)
-            predicate['buildDefinition']['internalParameters']['buildConfig']['llbDefinition'] = graph
+            MODELS.project_current_graph(predicate, graph, state.component)
             if state.component == 'clickhouse':
                 predicate['buildDefinition']['resolvedDependencies'] = MODELS.resolved_dependencies(root)
         if state.source_mutate:

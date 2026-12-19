@@ -219,26 +219,8 @@ def zlib_pg_model():
     predicate = fixture["provenance"][0]["statement"]["predicate"]
     metadata = predicate["runDetails"]["metadata"]["buildkit_metadata"]
     metadata["source"]["infos"][0]["data"] = base64.b64encode(recipe).decode()
-    instructions = recipe.decode().replace("\\\n", "").splitlines()
-    runs = [line[4:] for line in instructions if line.startswith("RUN ")]
-    compiler = next(line.split()[1] for line in instructions if line.startswith("FROM golang:"))
-    compiler_version = compiler.split(":", 1)[1].split("-", 1)[0]
-    graph = predicate["buildDefinition"]["internalParameters"]["buildConfig"]["llbDefinition"]
-    runtime = [line.split()[1] for line in instructions if line.startswith("FROM ")][-1]
-    graph[0]["op"]["Op"]["source"]["identifier"] = source.source_identifier(runtime)
-    graph[1]["op"]["Op"]["source"]["identifier"] = source.source_identifier(compiler)
-    for step in (3, 7):
-        environment = graph[step]["op"]["Op"]["exec"]["meta"]["env"]
-        graph[step]["op"]["Op"]["exec"]["meta"]["env"] = [
-            f"GOLANG_VERSION={compiler_version}" if value.startswith("GOLANG_VERSION=") else value
-            for value in environment]
-    graph[3]["op"]["Op"]["exec"]["meta"]["args"][-1] = runs[0]
-    graph[7]["op"]["Op"]["exec"]["meta"]["args"][-1] = runs[1]
-    graph[12]["op"]["Op"]["exec"]["meta"]["env"] = list(source.PG_ENV)
-    graph[12]["op"]["Op"]["exec"]["meta"]["args"][-1] = runs[2].split(None, 1)[1]
-    graph[12]["inputs"].append("step7:0")
-    graph[12]["op"]["Op"]["exec"]["mounts"].append(
-        {"dest": "/packages", "input": 1, "output": -1, "readonly": True, "selector": "/packages"})
+    graph = source.expected_graph(recipe, (ROOT / ".dockerignore").read_bytes(), "linux/amd64", "gosu")
+    load_models().project_current_graph(predicate, graph, "postgres")
     return fixture
 
 
@@ -247,13 +229,13 @@ def test_updated_postgres_zlib_graph_has_exact_readonly_build_edge_and_unchanged
     proof = bind(fixture, ROOT)
     graph = fixture["provenance"][0]["statement"]["predicate"]["buildDefinition"]["internalParameters"][
         "buildConfig"]["llbDefinition"]
-    assert len(graph) == 14 and graph[12]["inputs"] == ["step11:0", "step7:0"]
-    assert graph[12]["op"]["Op"]["exec"]["meta"]["env"] == source.PG_ENV
+    assert len(graph) == 17 and graph[15]["inputs"] == ["step11:0", "step14:0", "step7:0"]
+    assert graph[15]["op"]["Op"]["exec"]["meta"]["env"] == source.PG_ENV
     assert "PG_VERSION=16.16" in source.PG_ENV
     compiler = next(line.split()[1] for line in (ROOT / "deploy/service-builds/Dockerfile.postgres").read_text()
                     .splitlines() if line.startswith("FROM golang:"))
     assert graph[3]["op"]["Op"]["exec"]["meta"]["env"] == source.go_environment(compiler)
-    assert proof["rootfs_output"] == "step12:0" and proof["binary_version_claim"] is None
+    assert proof["rootfs_output"] == "step15:0" and proof["binary_version_claim"] is None
 
 
 @pytest.mark.parametrize("mutation", ["missing-edge", "wrong-edge", "missing-mount", "write-mount", "selector",
@@ -262,12 +244,12 @@ def test_postgres_zlib_graph_refuses_missing_or_changed_package_flow(mutation):
     fixture = zlib_pg_model()
     predicate = fixture["provenance"][0]["statement"]["predicate"]
     graph = predicate["buildDefinition"]["internalParameters"]["buildConfig"]["llbDefinition"]
-    final = graph[12]["op"]["Op"]["exec"]
-    mount = final["mounts"][1]
+    final = graph[15]["op"]["Op"]["exec"]
+    mount = final["mounts"][3]
     if mutation == "missing-edge":
-        graph[12]["inputs"].pop()
+        graph[15]["inputs"].pop()
     elif mutation == "wrong-edge":
-        graph[12]["inputs"][1] = "step3:0"
+        graph[15]["inputs"][2] = "step3:0"
     elif mutation == "missing-mount":
         final["mounts"].pop()
     elif mutation == "write-mount":
@@ -275,7 +257,10 @@ def test_postgres_zlib_graph_refuses_missing_or_changed_package_flow(mutation):
     elif mutation == "selector":
         mount["selector"] = "/foreign"
     elif mutation in {"input-bool", "input-float"}:
-        mount["input"] = True if mutation == "input-bool" else 1.0
+        if mutation == "input-bool":
+            final["mounts"][1]["input"] = True  # Preserve True == 1 at the BusyBox input port.
+        else:
+            mount["input"] = 2.0
     elif mutation == "output-float":
         mount["output"] = -1.0
     elif mutation == "readonly-int":
