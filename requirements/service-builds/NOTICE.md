@@ -45,6 +45,17 @@ rebuilds, not Alpine publisher-signed artifacts. Per-build hashes verify
 the handoff; authenticated inputs and final signed OCI provenance establish
 the source boundary. Ephemeral package signatures are not deterministic.
 
+The recipe fetches the exact commit from the official GitHub aports mirror:
+`https://codeload.github.com/alpinelinux/aports/tar.gz/6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c`,
+14,236,075 bytes, SHA256
+`d8cef8fcaf10ce4c3f1138b020a4bd9de9ef8dc8adcefceff1f98f9edda28e65`,
+with a 32MiB download cap. It extracts only the exact 86 reviewed regular
+BusyBox source files and verifies their unchanged hashes and recipe checksums.
+The full repository archive remains builder-only. The distributed source
+bundle contains a compact archive of those 86 files; its validator checks
+complete membership, file types and every inner SHA256. Unrelated repository
+files are neither extracted nor distributed. GitLab is not a required input.
+
 The ARM image distributes complete corresponding source and build/install
 instructions in `/usr/share/shadai/busybox-source/SOURCE.tar.gz`, with its
 per-build SHA256 in `SOURCE.sha256` beside it. The bundle includes the exact

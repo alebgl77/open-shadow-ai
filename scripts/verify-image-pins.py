@@ -68,12 +68,12 @@ BUSYBOX = {release: dict.fromkeys(("busybox", "busybox-binsh", "ssl_client"), ve
            for release, version in (("v3.24", "1.37.0-r35"), ("v3.21", "1.37.0-r15"))}
 BUSYBOX_INPUT_FILES = {
     ".gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
-    "archive-paths.txt": "b820b60b757b17fadaeae4f747a5345310bcc19bcdbbbf60dbc1fbcdf5974751",
-    "build.sh": "af52942b77f63312e1211a898d44283521ff090a8a3d429ffee6b33710e2153d",
-    "inputs.lock": "10e5dad88b50cd0c53f745464430d998815f60306ee508dbf11fe31525ce30f6",
-    "install.sh": "6b60f25b1e79aa2aacf109e5d599d5d4fa166d93bdc843c7d04e148591f36633",
+    "archive-paths.txt": "22636e3f39a71532673330e74562f8b8eec6c990b9d55b9684418d0bcfbaf43d",
+    "build.sh": "74e4afb3e1449d9c6e20443f0f92d8cee6300fe2d9a254eaaee1d6a9a5163c41",
+    "inputs.lock": "c223dcd567f440db5191ed56f3f9d8bbd518400a87083cad145e309aec3d6f05",
+    "install.sh": "26606ffc0a3c4ebde39aa2fef2bafcb899fe297c8e0f8d232cb5939a6c7cd6b2",
     "package-paths.txt": "b7a3a284b1d059daeff498a0ad48ffeda3bf3454ad5288662718aa7782d67bee",
-    "README.md": "62b19c2b2eb18bfcc316655fb734f86c42e44213029a10fd615a7740d2ab1240",
+    "README.md": "32af7e4ba29188f47a466288450e54b97467a9ce92db9006917c33b10cddf677",
     "sources.sha256": "2efe1753f2856e427cdf2e15a6035ceade8a4cbe7206d62088ecaf9f9f00ff24",
 }
 BUSYBOX_DIRECTORIES = ("requirements/service-builds/busybox", "frontend/maintenance/busybox")
@@ -87,6 +87,11 @@ BUSYBOX_COMPONENT = {
     "build_dependency_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
     "input_lock": "requirements/service-builds/busybox/inputs.lock",
     "source_bundle": "/usr/share/shadai/busybox-source/SOURCE.tar.gz",
+    "source_transport": {
+        "url": "https://codeload.github.com/alpinelinux/aports/tar.gz/6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c",
+        "sha256": "d8cef8fcaf10ce4c3f1138b020a4bd9de9ef8dc8adcefceff1f98f9edda28e65",
+        "bytes": 14236075, "distribution": "builder-only", "download_cap_bytes": 33554432,
+    },
 }
 APK_VERSIONS = {"postgres": ("v3.24", {"zlib": "1.4-r0", "libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0",
                                       **BUSYBOX["v3.24"]}),
@@ -217,7 +222,9 @@ def maintenance_recipe_labels(recipe: str, *, key_name: str = "io.shadai.mainten
 def _check_busybox_inputs(root: Path, manifest: dict, images: dict) -> None:
     component = manifest.get("components", {}).get("busybox")
     if component != BUSYBOX_COMPONENT or type(component) is not dict or any(
-            type(component.get(key)) is not int for key in ("patches", "aports_files", "build_dependencies")):
+            type(component.get(key)) is not int for key in ("patches", "aports_files", "build_dependencies")) or any(
+                type(component.get("source_transport", {}).get(key)) is not int
+                for key in ("bytes", "download_cap_bytes")):
         raise ValueError("BusyBox source rebuild must retain the exact reviewed native inputs")
     for relative in BUSYBOX_DIRECTORIES:
         directory = root / relative

@@ -43,6 +43,10 @@ class ObservationError(ValueError):
     """Only fixed public reasons, never Docker output or environment details."""
 
 
+class SourceProjectionError(ObservationError):
+    """The reviewed source binding failed before native observation began."""
+
+
 def script(name):
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "scripts" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -592,9 +596,12 @@ def collect(args):
         subject = {"archive_sha256": layout.evidence["archive_sha256"],
                    "image_manifest": "sha256:" + manifest.removeprefix("sha256:"),
                    "image_config": layout.evidence["image_configs"][manifest], "platform": args.platform}
-        binding.bind_clickhouse(documents["provenance"]["statement"]["predicate"], platform=args.platform,
-            selected_manifest=documents["manifest"], root=ROOT, service_manifest=services,
-            expected_source=source, expected_ci=ci)
+        try:
+            binding.bind_clickhouse(documents["provenance"]["statement"]["predicate"], platform=args.platform,
+                selected_manifest=documents["manifest"], root=ROOT, service_manifest=services,
+                expected_source=source, expected_ci=ci)
+        except ValueError:
+            raise SourceProjectionError() from None
         observer = Observer(subject=subject, config=documents["config"], deadline=deadline)
         primary = None
         try:
@@ -649,6 +656,9 @@ def main():
     args = parser.parse_args()
     try:
         collect(args)
+    except SourceProjectionError:
+        print("REFUSED: source projection binding failed", file=sys.stderr)
+        return 2
     except BaseException:
         print("REFUSED: native principal observation or owned cleanup failed", file=sys.stderr)
         return 2

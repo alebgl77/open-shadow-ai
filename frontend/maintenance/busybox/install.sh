@@ -7,7 +7,23 @@ mode=$1
 output=$2
 helpers=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 temporary_binary=$(mktemp /tmp/shadai-busybox-binary.XXXXXX)
-trap 'rm -f "$temporary_binary"' EXIT
+temporary_source=$(mktemp /tmp/shadai-busybox-source.XXXXXX)
+trap 'rm -f "$temporary_binary" "$temporary_source"' EXIT
+verify_compact_aports() {
+  local compact=$1
+  local prefix=aports-6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c/main/busybox/
+  local compact_bytes members expected_members digest name actual_digest
+  compact_bytes=$(wc -c < "$compact" | tr -d ' ')
+  test "$compact_bytes" -le 1048576
+  members=$(tar -tzf "$compact" | sort)
+  expected_members=$(cat "$helpers/archive-paths.txt")
+  test "$members" = "$expected_members"
+  tar -tvzf "$compact" | awk 'substr($1, 1, 1) != "-" { exit 1 } END { if (NR != 86) exit 1 }'
+  while read -r digest name; do
+    actual_digest=$(tar -xOzf "$compact" "$prefix$name" | sha256sum | cut -d ' ' -f 1)
+    test "$actual_digest" = "$digest"
+  done < "$helpers/sources.sha256"
+}
 case "$mode" in verify|install) ;; *) exit 2 ;; esac
 test -d "$output"
 test ! -L "$output"
@@ -59,6 +75,8 @@ else
     actual_digest=$(tar -xOzf "$output/SOURCE.tar.gz" "./$path" | sha256sum | cut -d ' ' -f 1)
     test "$actual_digest" = "$digest"
   done < "$helpers/inputs.lock"
+  tar -xOzf "$output/SOURCE.tar.gz" ./sources/aports-r35-busybox.tar.gz > "$temporary_source"
+  verify_compact_aports "$temporary_source"
   license_digest=$(tar -xOzf "$output/SOURCE.tar.gz" ./LICENSE | sha256sum | cut -d ' ' -f 1)
   test "$license_digest" = bbfc9843646d483c334664f651c208b9839626891d8f17604db2146962f43548
 fi

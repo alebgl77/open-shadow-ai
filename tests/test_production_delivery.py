@@ -45,6 +45,11 @@ def delivery_tree(tmp_path):
     shutil.copytree(ROOT / "deploy/service-builds", tmp_path / "deploy/service-builds")
     (tmp_path / "frontend").mkdir()
     shutil.copyfile(ROOT / "frontend/Dockerfile", tmp_path / "frontend/Dockerfile")
+    shutil.copy2(ROOT / "frontend/.gitattributes", tmp_path / "frontend/.gitattributes")
+    busybox = Path("frontend/maintenance/busybox")
+    (tmp_path / busybox).mkdir(parents=True)
+    for name in IMAGES.BUSYBOX_INPUT_FILES:
+        shutil.copy2(ROOT / busybox / name, tmp_path / busybox / name)
     for path in ROOT.glob("docker-compose*.yml"):
         shutil.copyfile(path, tmp_path / path.name)
     return tmp_path

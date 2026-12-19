@@ -3,3 +3,17 @@ dist
 .npm-cache
 test-results
 playwright-report
+**/.git
+**/.Codex
+**/.codex
+**/.claude
+**/.tierdecay
+**/.agents
+**/.env*
+**/secrets
+**/SHADAI_DESIGN_PACKAGE.md
+**/shadai-agent.yaml
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12

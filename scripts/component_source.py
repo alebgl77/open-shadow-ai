@@ -5,6 +5,7 @@ This verifier does not infer an observed binary version or unpack image layers.
 """
 
 import base64
+import copy
 import hashlib
 import json
 import re
@@ -220,6 +221,29 @@ def typed_equal(actual, expected):
     return actual == expected
 
 
+def reviewed_graph_equal(actual, expected, *, service):
+    """Accept only the two reviewed context sync profiles without rewriting observed evidence."""
+    if typed_equal(actual, expected):
+        return True
+    profile = {"postgres": (17, 4), "clickhouse": (9, 2)}.get(service)
+    if profile is None or type(expected) is not list or len(expected) != profile[0]:
+        return False
+    index = profile[1]
+    try:
+        node = expected[index]
+        source = node["op"]["Op"]["source"]
+        attrs = source["attrs"]
+        if node["id"] != f"step{index}" or source["identifier"] != "local://context" or \
+                type(attrs) is not dict or set(attrs) != {
+                    "local.excludepatterns", "local.sharedkeyhint", "local.followpaths"}:
+            return False
+    except (KeyError, TypeError):
+        return False
+    alternative = copy.deepcopy(expected)
+    del alternative[index]["op"]["Op"]["source"]["attrs"]["local.followpaths"]
+    return typed_equal(actual, alternative)
+
+
 def bind(predicate, *, service, platform, selected_manifest, root, service_manifest, expected_source):
     """Refuse missing, disconnected, ambiguous or stale BuildKit source evidence."""
     component, commit, archive_hash, paths = SOURCES[service]
@@ -274,7 +298,7 @@ def bind(predicate, *, service, platform, selected_manifest, root, service_manif
     expected = expected_graph(recipe, (root / ".dockerignore").read_bytes(), platform, component)
     rebuilt = component == "gosu" and len(expected) == 17
     maintenance_hashes = maintenance_inputs(root, service_manifest, recipe) if rebuilt else {}
-    if not typed_equal(graph, expected):
+    if not reviewed_graph_equal(graph, expected, service=service):
         raise ValueError("Source projection BuildKit dataflow differs from reviewed recipe")
     mapping = config.get("digestMapping")
     if not isinstance(mapping, dict) or len(mapping) != len(expected) or \
@@ -448,7 +472,7 @@ def bind_clickhouse(predicate, *, platform, selected_manifest, root, service_man
     maintenance_hashes = maintenance_inputs(root, service_manifest, recipe) if len(expected_graph) == 9 else {}
     config = internal.get("buildConfig", {})
     graph = config.get("llbDefinition")
-    if not typed_equal(graph, expected_graph):
+    if not reviewed_graph_equal(graph, expected_graph, service="clickhouse"):
         raise ValueError("Declared principal BuildKit dataflow differs")
     mapping = config.get("digestMapping")
     if not isinstance(mapping, dict) or len(mapping) != len(expected_graph) or \
