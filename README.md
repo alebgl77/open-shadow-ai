@@ -59,6 +59,8 @@ If you ran the demo, stop it and return to the repository root. Skip the `git cl
 
 Prerequisites: Git, Python 3.12+ and a working Docker Engine with Compose v2. No Docker runtime is bundled. The initial interface binds to localhost over HTTP; remote agents require an HTTPS reverse proxy.
 
+For a Linux server with Docker Compose, use the [production deployment guide](docs/linux-production.md) for offline release preparation, TLS, staged collector activation and recovery.
+
 ```bash
 set -e
 git clone https://github.com/alebgl77/open-shadow-ai.git

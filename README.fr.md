@@ -58,6 +58,8 @@ Si vous avez lancé la démonstration, arrêtez-la et revenez à la racine du d�
 
 Prérequis : Git, Python 3.12+ et un Docker Engine fonctionnel avec Compose v2. Aucun runtime Docker n'est fourni. L'interface initiale écoute en HTTP sur localhost ; les agents distants nécessitent un reverse proxy HTTPS.
 
+Pour un serveur Linux avec Docker Compose, suivez le [guide de déploiement en production (en anglais)](docs/linux-production.md) : préparation hors ligne, TLS, activation progressive des collecteurs et reprise.
+
 ```bash
 set -e
 git clone https://github.com/alebgl77/open-shadow-ai.git

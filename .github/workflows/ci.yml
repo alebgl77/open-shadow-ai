@@ -151,6 +151,20 @@ jobs:
       - run: docker compose --profile test run --build --rm integration-test python -m shadai.qualification.integration
       - run: docker compose down --volumes
       - run: docker compose build api ingest-worker correlation-worker purge-worker frontend syslog-collector entra-collector
+      - name: Install hash-checked Linux production proof dependencies and package
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/development.txt
+          python -m pip install --no-deps --no-build-isolation .
+          python -I -m shadai.deploy.production --help
+      - name: Verify actual Linux production Compose TLS boundary
+        env:
+          SHADAI_LINUX_PRODUCTION_DOCKER: "1"
+        run: |
+          SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE="$(docker image inspect --format '{{.Id}}' open-shadow-ai-frontend)"
+          SHADAI_PRODUCTION_TEST_PYTHON_IMAGE="$(docker image inspect --format '{{.Id}}' open-shadow-ai-integration-test)"
+          export SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE SHADAI_PRODUCTION_TEST_PYTHON_IMAGE
+          python -m pytest -q -p no:cacheprovider tests/test_linux_production_compose.py
       - name: Verify private syslog spool persists across two containers
         run: |
           docker compose --profile syslog run -T --rm --no-deps syslog-collector python - <<'PY'

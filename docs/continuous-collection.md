@@ -2,6 +2,8 @@
 
 Three optional processes collect supported metadata continuously: an **OTLP/HTTP** receiver, **Netskope Application DataExportV2**, and **Zscaler Cloud NSS Web**. Each needs its own enrollment, private credential files and persistent spool. The continuous network runtime requires Linux; Windows operators use the collector Docker image or WSL2. Native Windows continuous HTTP collection is unsupported. These adapters do not configure instrumentation, vendor tenants, licensing, Cloud NSS feeds, a TLS edge or source placement. No tenant validation is implied by local synthetic tests.
 
+For the Linux Docker Compose release kit with a TLS edge and separate core/enrollment/collector activation, follow the [production deployment guide](linux-production.md). The standalone optional deployment below remains a separate operator workflow.
+
 | Adapter | Enrollment scope | Entry point | What one event establishes |
 |---|---|---|---|
 | Instrumented OTLP | `instrumented` | `POST /v1/traces` | A retained, supported GenAI CLIENT span reported by the selected instrumentation layer |
