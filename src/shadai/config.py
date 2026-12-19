@@ -126,6 +126,7 @@ class CatalogSettings(BaseModel):
     builtin_path: str = "/app/catalog/builtin"
     local_path: str = "/app/catalog/local"
     reload_interval_seconds: int = Field(default=60, ge=1, le=3600)
+    declared_applications_path: str | None = None
 
 
 class PrivacySettings(BaseModel):
@@ -260,6 +261,7 @@ def _apply_env_overrides(config: ShadAIConfig) -> ShadAIConfig:
         config.security.encryption_key = key
 
     env_fields = {
+        "SHADAI_DECLARED_APPLICATIONS_PATH": ("catalog", "declared_applications_path"),
         "OIDC_ENABLED": ("oidc", "enabled"),
         "OIDC_ISSUER": ("oidc", "issuer"),
         "OIDC_CLIENT_ID": ("oidc", "client_id"),

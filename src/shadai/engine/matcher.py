@@ -15,6 +15,7 @@ from collections.abc import Collection
 from pydantic import BaseModel
 
 from shadai.engine.catalog_loader import CatalogIndex
+from shadai.engine.declared_applications import DeclaredApplicationMap
 from shadai.models.event import CanonicalEvent, network_hostname
 
 
@@ -120,8 +121,9 @@ class CatalogMatcher:
     Equally supported candidates remain unattributed, regardless of catalog load order.
     """
 
-    def __init__(self, index: CatalogIndex):
+    def __init__(self, index: CatalogIndex, *, declared_applications: DeclaredApplicationMap | None = None):
         self._index = index
+        self._declared_applications = dict(declared_applications or {})
 
     def upstream_match(self, event: CanonicalEvent) -> CatalogMatch | None:
         """A match the ingestion boundary computed from signals it then discarded."""
@@ -239,6 +241,14 @@ class CatalogMatcher:
             )
 
         if not candidates:
+            # Only absent signatures permit a declared name. A signature tie below
+            # must remain ambiguous even when a configured name suggests an owner.
+            item_id = self._declared_applications.get((event.parser_version, event.source_type, event.service_name))
+            if item_id in self._index.items and self._index.items[item_id].status == "active":
+                return CatalogResolution(match=CatalogMatch(
+                    catalog_item_id=item_id, matched_field="declared_application",
+                    matched_value=event.service_name, match_confidence=0.70,
+                ))
             return CatalogResolution()
 
         best: dict[str, CatalogMatch] = {}

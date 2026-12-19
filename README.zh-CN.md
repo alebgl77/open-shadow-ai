@@ -108,6 +108,7 @@ AD 导出与终端安装由运维人员执行，流程见 [Microsoft 指南（�
 | [被动网络分析（英文参考）](docs/network-analysis.md) | Zeek/Suricata/TShark 元数据导入、可选离线 PCAP 或明确启用的实时传感器，以及 `/network` 证据视图；观测到名称不能证明 AI 请求 |
 | [AI 关系图](docs/zh-CN/cartography.md) | 全来源证据拓扑、同一窗口内的事件详情、上报的模型与测量值；来源和证据筛选、明确覆盖范围，以及网络／安装清单 3D 视图 |
 | [OTLP JSON 元数据导入器（英文）](docs/otel.md) | 通过限定来源的摄取导入受支持的 GenAI 追踪元数据；验收选定的插桩层，缺失用量仍为未知 |
+| [持续 OTLP/HTTP 与企业代理采集（英文）](docs/continuous-collection.md) | 可选 OTLP JSON/protobuf/gzip 接收器、Netskope Application 和 Zscaler Cloud NSS Web；独立私密凭据与持久缓冲；代理观察不代表已验证的推理使用 |
 | 终端代理 | 已实现进程/容器/运行时/扩展清单；操作系统和设备群部署验证待完成 |
 | 浏览器扩展清单 | 已实现：在运行代理 0.3.0 的主机上记录可访问本地用户/配置文件的逐安装状态（版本、启用状态、安装来源、用户、配置文件），并在**扩展**页面提供版本变更历史与经审计的导出；属于存在证据，按身份保留窗口保存，不表示使用 |
 | Microsoft Entra 采集器 | 已实现服务主体清单与可选权限授予采集；AI 匹配需要审核后的应用 ID 映射；实际租户验证待完成 |

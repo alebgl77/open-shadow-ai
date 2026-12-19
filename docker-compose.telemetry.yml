@@ -1,0 +1,256 @@
+# Standalone, optional collectors: use -f explicitly; never inherits central secrets.
+# Enroll each collector first. Secrets are operator-provided files, never committed.
+name: shadai-continuous
+services:
+  otlp-prepare:
+    build: &id001
+      context: .
+      dockerfile: docker/Dockerfile.collector
+    restart: 'no'
+    init: true
+    user: 0:0
+    read_only: true
+    tmpfs: &id002
+    - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop: &id003
+    - ALL
+    security_opt: &id004
+    - no-new-privileges:true
+    profiles:
+    - otlp
+    network_mode: none
+    cap_add:
+    - CHOWN
+    - DAC_OVERRIDE
+    command:
+    - python
+    - -m
+    - shadai.utils.collector_credentials
+    - --directory
+    - /var/lib/shadai/private
+    - --credential
+    - api-key=/run/secrets/otlp-api-key
+    - --credential
+    - ingress-key=/run/secrets/otlp-ingress-key
+    volumes:
+    - otlp-state:/var/lib/shadai
+    secrets:
+    - otlp-api-key
+    - otlp-ingress-key
+  otlp-collector:
+    build: *id001
+    restart: unless-stopped
+    init: true
+    user: 10001:10001
+    read_only: true
+    tmpfs: *id002
+    cap_drop: *id003
+    security_opt: *id004
+    networks: &id005
+    - telemetry-egress
+    profiles:
+    - otlp
+    command:
+    - python
+    - -m
+    - shadai.collectors.receiver
+    - --collector-id
+    - ${OTLP_COLLECTOR_ID:-otlp-live}
+    - --api-url
+    - ${SHADAI_CONTINUOUS_API_URL:?Set an HTTPS core API origin reachable from collectors}
+    - --api-key-file
+    - /var/lib/shadai/private/credentials/api-key
+    - --spool-dir
+    - /var/lib/shadai/private/spool
+    - --mode
+    - otlp
+    - --ingress-key-file
+    - /var/lib/shadai/private/credentials/ingress-key
+    - --host
+    - 0.0.0.0
+    - --port
+    - '4318'
+    - --scope-name
+    - ${OTLP_SCOPE_NAME:-instrumentation-leaf}
+    volumes:
+    - otlp-state:/var/lib/shadai
+    depends_on:
+      otlp-prepare:
+        condition: service_completed_successfully
+    ports:
+    - 127.0.0.1:${OTLP_PORT:-4318}:4318
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://127.0.0.1:4318/health',timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+  zscaler-prepare:
+    build: *id001
+    restart: 'no'
+    init: true
+    user: 0:0
+    read_only: true
+    tmpfs: *id002
+    cap_drop: *id003
+    security_opt: *id004
+    profiles:
+    - zscaler
+    network_mode: none
+    cap_add:
+    - CHOWN
+    - DAC_OVERRIDE
+    command:
+    - python
+    - -m
+    - shadai.utils.collector_credentials
+    - --directory
+    - /var/lib/shadai/private
+    - --credential
+    - api-key=/run/secrets/zscaler-api-key
+    - --credential
+    - ingress-key=/run/secrets/zscaler-ingress-key
+    volumes:
+    - zscaler-state:/var/lib/shadai
+    secrets:
+    - zscaler-api-key
+    - zscaler-ingress-key
+  zscaler-collector:
+    build: *id001
+    restart: unless-stopped
+    init: true
+    user: 10001:10001
+    read_only: true
+    tmpfs: *id002
+    cap_drop: *id003
+    security_opt: *id004
+    networks: *id005
+    profiles:
+    - zscaler
+    command:
+    - python
+    - -m
+    - shadai.collectors.receiver
+    - --collector-id
+    - ${ZSCALER_COLLECTOR_ID:-zscaler-web}
+    - --api-url
+    - ${SHADAI_CONTINUOUS_API_URL:?Set an HTTPS core API origin reachable from collectors}
+    - --api-key-file
+    - /var/lib/shadai/private/credentials/api-key
+    - --spool-dir
+    - /var/lib/shadai/private/spool
+    - --mode
+    - zscaler-web
+    - --ingress-key-file
+    - /var/lib/shadai/private/credentials/ingress-key
+    - --host
+    - 0.0.0.0
+    - --port
+    - '4318'
+    - --feed
+    - ${ZSCALER_FEED_ID:-web-feed}
+    volumes:
+    - zscaler-state:/var/lib/shadai
+    depends_on:
+      zscaler-prepare:
+        condition: service_completed_successfully
+    ports:
+    - 127.0.0.1:${ZSCALER_PORT:-4319}:4318
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://127.0.0.1:4318/health',timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+  netskope-prepare:
+    build: *id001
+    restart: 'no'
+    init: true
+    user: 0:0
+    read_only: true
+    tmpfs: *id002
+    cap_drop: *id003
+    security_opt: *id004
+    profiles:
+    - netskope
+    network_mode: none
+    cap_add:
+    - CHOWN
+    - DAC_OVERRIDE
+    command:
+    - python
+    - -m
+    - shadai.utils.collector_credentials
+    - --directory
+    - /var/lib/shadai/private
+    - --credential
+    - api-key=/run/secrets/netskope-api-key
+    - --credential
+    - vendor-token=/run/secrets/netskope-vendor-token
+    volumes:
+    - netskope-state:/var/lib/shadai
+    secrets:
+    - netskope-api-key
+    - netskope-vendor-token
+  netskope-collector:
+    build: *id001
+    restart: unless-stopped
+    init: true
+    user: 10001:10001
+    read_only: true
+    tmpfs: *id002
+    cap_drop: *id003
+    security_opt: *id004
+    networks: *id005
+    profiles:
+    - netskope
+    command:
+    - python
+    - -m
+    - shadai.collectors.casb.netskope
+    - --collector-id
+    - ${NETSKOPE_COLLECTOR_ID:-netskope-applications}
+    - --api-url
+    - ${SHADAI_CONTINUOUS_API_URL:?Set an HTTPS core API origin reachable from collectors}
+    - --api-key-file
+    - /var/lib/shadai/private/credentials/api-key
+    - --spool-dir
+    - /var/lib/shadai/private/spool
+    - --token-file
+    - /var/lib/shadai/private/credentials/vendor-token
+    - --vendor-origin
+    - ${NETSKOPE_VENDOR_ORIGIN:-https://tenant.example.test}
+    - --start-epoch
+    - ${NETSKOPE_START_EPOCH:-}
+    volumes:
+    - netskope-state:/var/lib/shadai
+    depends_on:
+      netskope-prepare:
+        condition: service_completed_successfully
+volumes:
+  otlp-state: {}
+  zscaler-state: {}
+  netskope-state: {}
+secrets:
+  otlp-api-key:
+    file: ./secrets/continuous/otlp-api-key
+  otlp-ingress-key:
+    file: ./secrets/continuous/otlp-ingress-key
+  zscaler-api-key:
+    file: ./secrets/continuous/zscaler-api-key
+  zscaler-ingress-key:
+    file: ./secrets/continuous/zscaler-ingress-key
+  netskope-api-key:
+    file: ./secrets/continuous/netskope-api-key
+  netskope-vendor-token:
+    file: ./secrets/continuous/netskope-vendor-token
+networks:
+  telemetry-egress: {}

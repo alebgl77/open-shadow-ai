@@ -1,4 +1,6 @@
-# Import instrumented AI usage from OpenTelemetry
+# OpenTelemetry instrumented AI usage
+
+For a supervised OTLP/HTTP JSON/protobuf receiver with gzip, scoped enrollment and private durable buffering, see [continuous collection](continuous-collection.md). It requires an explicitly selected leaf instrumentation scope and does not expose native gRPC. The file importer described below remains available.
 
 The local importer projects selected inference metadata from an OTLP/JSON trace export into the existing authenticated ingestion API. The evidence explorer can display those events even when the catalog cannot attribute a provider or model to a service. Enrollment and data storage use the deployed server's existing controls.
 
@@ -72,4 +74,4 @@ python -m shadai.collectors.otel \
   --spool-dir /private/queues/application-api
 ```
 
-No live OTLP receiver or SDK injection is installed by this command. Schedule or operate the file export/import under your platform's existing process supervision. A gateway/SDK pilot should verify the intended service layer, repeated deliveries, provider and model claims, measured token coverage, privacy settings and final evidence in the console before wider rollout.
+The file-import command does not start the separate [continuous OTLP/HTTP receiver](continuous-collection.md). No automatic SDK injection is installed. Schedule or operate the file export/import under your platform's existing process supervision. A gateway/SDK pilot should verify the intended service layer, repeated deliveries, provider and model claims, measured token coverage, privacy settings and final evidence in the console before wider rollout.

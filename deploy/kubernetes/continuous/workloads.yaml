@@ -1,0 +1,454 @@
+# Optional examples. Storage prerequisites in README.md are mandatory.
+apiVersion: v1
+kind: Service
+metadata:
+  name: continuous-otlp
+spec:
+  type: ClusterIP
+  selector:
+    app: open-shadow-ai
+    component: continuous-otlp
+    collection: continuous
+  ports:
+  - name: http
+    port: 4318
+    targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: continuous-otlp
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: continuous-otlp
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: &id001
+      app: open-shadow-ai
+      component: continuous-otlp
+      collection: continuous
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: private-state
+        image: open-shadow-ai-collector:local
+        imagePullPolicy: IfNotPresent
+        args:
+        - python
+        - -m
+        - shadai.utils.collector_credentials
+        - --directory
+        - /state/private
+        - --credential
+        - api-key=/inputs/api-key
+        - --credential
+        - ingress-key=/inputs/ingress-key
+        securityContext: &id002
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 64Mi
+        volumeMounts:
+        - name: state
+          mountPath: /state
+        - name: inputs
+          mountPath: /inputs
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      containers:
+      - name: collector
+        image: open-shadow-ai-collector:local
+        imagePullPolicy: IfNotPresent
+        args:
+        - python
+        - -m
+        - shadai.collectors.receiver
+        - --collector-id
+        - otlp-live
+        - --api-url
+        - $(API_ORIGIN)
+        - --api-key-file
+        - /var/lib/shadai/private/credentials/api-key
+        - --spool-dir
+        - /var/lib/shadai/private/spool
+        - --mode
+        - otlp
+        - --ingress-key-file
+        - /var/lib/shadai/private/credentials/ingress-key
+        - --host
+        - 0.0.0.0
+        - --port
+        - '4318'
+        - --scope-name
+        - $(OTLP_SCOPE_NAME)
+        env:
+        - name: API_ORIGIN
+          valueFrom:
+            configMapKeyRef:
+              name: continuous-settings
+              key: API_ORIGIN
+        - name: OTLP_SCOPE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: continuous-settings
+              key: OTLP_SCOPE_NAME
+        securityContext: *id002
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        volumeMounts:
+        - name: state
+          mountPath: /var/lib/shadai/private
+          subPath: private
+        - name: tmp
+          mountPath: /tmp
+        ports:
+        - name: http
+          containerPort: 4318
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 15
+          timeoutSeconds: 5
+      volumes:
+      - name: state
+        persistentVolumeClaim:
+          claimName: continuous-otlp
+      - name: inputs
+        secret:
+          secretName: continuous-otlp
+          defaultMode: 288
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: continuous-zscaler
+spec:
+  type: ClusterIP
+  selector:
+    app: open-shadow-ai
+    component: continuous-zscaler
+    collection: continuous
+  ports:
+  - name: http
+    port: 4318
+    targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: continuous-zscaler
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: continuous-zscaler
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: &id001
+      app: open-shadow-ai
+      component: continuous-zscaler
+      collection: continuous
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: private-state
+        image: open-shadow-ai-collector:local
+        imagePullPolicy: IfNotPresent
+        args:
+        - python
+        - -m
+        - shadai.utils.collector_credentials
+        - --directory
+        - /state/private
+        - --credential
+        - api-key=/inputs/api-key
+        - --credential
+        - ingress-key=/inputs/ingress-key
+        securityContext: &id002
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 64Mi
+        volumeMounts:
+        - name: state
+          mountPath: /state
+        - name: inputs
+          mountPath: /inputs
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      containers:
+      - name: collector
+        image: open-shadow-ai-collector:local
+        imagePullPolicy: IfNotPresent
+        args:
+        - python
+        - -m
+        - shadai.collectors.receiver
+        - --collector-id
+        - zscaler-web
+        - --api-url
+        - $(API_ORIGIN)
+        - --api-key-file
+        - /var/lib/shadai/private/credentials/api-key
+        - --spool-dir
+        - /var/lib/shadai/private/spool
+        - --mode
+        - zscaler-web
+        - --ingress-key-file
+        - /var/lib/shadai/private/credentials/ingress-key
+        - --host
+        - 0.0.0.0
+        - --port
+        - '4318'
+        - --feed
+        - $(ZSCALER_FEED_ID)
+        env:
+        - name: API_ORIGIN
+          valueFrom:
+            configMapKeyRef:
+              name: continuous-settings
+              key: API_ORIGIN
+        - name: ZSCALER_FEED_ID
+          valueFrom:
+            configMapKeyRef:
+              name: continuous-settings
+              key: ZSCALER_FEED_ID
+        securityContext: *id002
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        volumeMounts:
+        - name: state
+          mountPath: /var/lib/shadai/private
+          subPath: private
+        - name: tmp
+          mountPath: /tmp
+        ports:
+        - name: http
+          containerPort: 4318
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 15
+          timeoutSeconds: 5
+      volumes:
+      - name: state
+        persistentVolumeClaim:
+          claimName: continuous-zscaler
+      - name: inputs
+        secret:
+          secretName: continuous-zscaler
+          defaultMode: 288
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: continuous-netskope
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: continuous-netskope
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: &id001
+      app: open-shadow-ai
+      component: continuous-netskope
+      collection: continuous
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: private-state
+        image: open-shadow-ai-collector:local
+        imagePullPolicy: IfNotPresent
+        args:
+        - python
+        - -m
+        - shadai.utils.collector_credentials
+        - --directory
+        - /state/private
+        - --credential
+        - api-key=/inputs/api-key
+        - --credential
+        - vendor-token=/inputs/vendor-token
+        securityContext: &id002
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 64Mi
+        volumeMounts:
+        - name: state
+          mountPath: /state
+        - name: inputs
+          mountPath: /inputs
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      containers:
+      - name: collector
+        image: open-shadow-ai-collector:local
+        imagePullPolicy: IfNotPresent
+        args:
+        - python
+        - -m
+        - shadai.collectors.casb.netskope
+        - --collector-id
+        - netskope-applications
+        - --api-url
+        - $(API_ORIGIN)
+        - --api-key-file
+        - /var/lib/shadai/private/credentials/api-key
+        - --spool-dir
+        - /var/lib/shadai/private/spool
+        - --vendor-origin
+        - $(NETSKOPE_ORIGIN)
+        - --token-file
+        - /var/lib/shadai/private/credentials/vendor-token
+        - --start-epoch
+        - $(NETSKOPE_START_EPOCH)
+        env:
+        - name: API_ORIGIN
+          valueFrom:
+            configMapKeyRef:
+              name: continuous-settings
+              key: API_ORIGIN
+        - name: NETSKOPE_ORIGIN
+          valueFrom:
+            configMapKeyRef:
+              name: continuous-settings
+              key: NETSKOPE_ORIGIN
+        - name: NETSKOPE_START_EPOCH
+          valueFrom:
+            configMapKeyRef:
+              name: continuous-settings
+              key: NETSKOPE_START_EPOCH
+        securityContext: *id002
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        volumeMounts:
+        - name: state
+          mountPath: /var/lib/shadai/private
+          subPath: private
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: state
+        persistentVolumeClaim:
+          claimName: continuous-netskope
+      - name: inputs
+        secret:
+          secretName: continuous-netskope
+          defaultMode: 288
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi

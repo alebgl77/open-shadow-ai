@@ -10,6 +10,7 @@ import structlog
 
 from shadai.config import get_config
 from shadai.engine.catalog_loader import CatalogIndex
+from shadai.engine.declared_applications import DeclaredApplicationsConfigurationError, configured_catalog_matcher
 from shadai.engine.matcher import CatalogMatcher
 
 logger = structlog.get_logger()
@@ -30,7 +31,13 @@ class CatalogCache:
             if time.monotonic() >= self._expires:
                 try:
                     index = await load()
-                    self._matcher = CatalogMatcher(index) if index.items else None
+                    matcher = configured_catalog_matcher(index, get_config().catalog)
+                    self._matcher = matcher if index.items else None
+                except DeclaredApplicationsConfigurationError:
+                    # Explicit invalid operator configuration must never reuse stale rules.
+                    self._matcher = None
+                    self._expires = float("-inf")
+                    raise
                 except Exception as exc:
                     # Ingestion continues; the worker still matches the retained fields.
                     logger.warning("boundary_catalog_unavailable", error_type=type(exc).__name__)

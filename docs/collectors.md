@@ -11,7 +11,12 @@
 | Endpoint | `shadai-agent` | Installed/running asset inventory; per-installation browser extension state | Visibility depends on OS and permissions; an installation is not usage |
 | AD | PowerShell export | Directory inventory | Object presence is not AI use |
 | Entra | `python -m shadai.collectors.entra` | Application/permission inventory | No live request or billing evidence |
+| Continuous OTLP/HTTP | `python -m shadai.collectors.receiver --mode otlp` | Supported GenAI CLIENT metadata; JSON/protobuf/gzip | One qualified leaf scope; retained spans are not unique provider requests |
+| Netskope Application DataExportV2 | `python -m shadai.collectors.casb.netskope` | Application observations (`casb`) | Scoped Read token and private single-writer cursor; vendor retention/resend bounds apply |
+| Zscaler Cloud NSS Web | `python -m shadai.collectors.receiver --mode zscaler-web` | Web proxy application observations (`proxy`) | Custom JSON-array feed; no SaaS Activity or verified inference claim |
 | Instrumented/custom source | authenticated event API | Explicitly supplied evidence | Native vendor adapters are not automatic |
+
+See [continuous collection, optional deployment and operating limits](continuous-collection.md) for enrollment, TLS, least-privilege secrets and synthetic acceptance. Vendor tenant/API/license setup requires separate authorized qualification.
 
 A source configuration is not a universal connector factory. The delivered YAML loader instantiates syslog listeners. Entra is a separate process. File watching and native connectors to other directories/gateways remain planned.
 

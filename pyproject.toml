@@ -23,6 +23,9 @@ dependencies = [
     "prometheus-client>=0.21.0",
     "psutil>=6.1.0",
     "tzdata>=2024.1",
+    "opentelemetry-proto==1.46.2",
+    "googleapis-common-protos==1.76.0",
+    "protobuf==7.37.1",
 ]
 
 [project.optional-dependencies]
@@ -35,6 +38,8 @@ dev = [
     "ruff>=0.8.0",
     "mypy>=1.13.0",
     "aiosqlite>=0.20.0",
+    "opentelemetry-sdk==1.46.2",
+    "opentelemetry-exporter-otlp-proto-http==1.46.2",
 ]
 
 [tool.ruff]

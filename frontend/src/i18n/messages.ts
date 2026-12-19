@@ -1,5 +1,10 @@
 // Authored UI messages. Keys retain the English source wording for traceability.
 export const en = {
+  "Pause live updates": "Pause live updates",
+  "Resume live updates": "Resume live updates",
+  "Live updates every 30 seconds": "Live updates every 30 seconds",
+  "Live updates paused": "Live updates paused",
+  "Checked through (UTC)": "Checked through (UTC)",
   "Search sources, services and models": "Search sources, services and models",
   "Search retained evidence": "Search retained evidence",
   "The server returned a bounded sample. Narrow the source, evidence level or stored-label search to reach omitted relationships.": "The server returned a bounded sample. Narrow the source, evidence level or stored-label search to reach omitted relationships.",
@@ -930,6 +935,11 @@ export const en = {
 } as const
 export type MessageKey = keyof typeof en
 export const fr: Record<MessageKey, string> = {
+  "Pause live updates": "Suspendre les mises à jour en direct",
+  "Resume live updates": "Reprendre les mises à jour en direct",
+  "Live updates every 30 seconds": "Mises à jour en direct toutes les 30 secondes",
+  "Live updates paused": "Mises à jour en direct suspendues",
+  "Checked through (UTC)": "Vérifié jusqu’au (UTC)",
   "Search sources, services and models": "Rechercher des sources, services et modèles",
   "Search retained evidence": "Rechercher les preuves conservées",
   "The server returned a bounded sample. Narrow the source, evidence level or stored-label search to reach omitted relationships.": "Le serveur a renvoyé un échantillon limité. Précisez la source, le niveau de preuve ou la recherche des libellés enregistrés pour atteindre les relations omises.",
@@ -1859,6 +1869,11 @@ export const fr: Record<MessageKey, string> = {
   "{browser} extension updated: {from} → {to}": "Extension {browser} mise à jour : {from} → {to}"
 }
 export const zhCN: Record<MessageKey, string> = {
+  "Pause live updates": "暂停实时更新",
+  "Resume live updates": "恢复实时更新",
+  "Live updates every 30 seconds": "每 30 秒实时更新",
+  "Live updates paused": "实时更新已暂停",
+  "Checked through (UTC)": "已检查至 (UTC)",
   "Search sources, services and models": "搜索来源、服务与模型",
   "Search retained evidence": "搜索保留的证据",
   "The server returned a bounded sample. Narrow the source, evidence level or stored-label search to reach omitted relationships.": "服务器返回了有限样本。请细化来源、证据级别或已存储名称搜索以找到遗漏关系。",

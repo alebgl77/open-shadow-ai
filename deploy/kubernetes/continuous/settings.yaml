@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: continuous-settings
+data:
+  API_ORIGIN: https://shadow-ai.example.test
+  OTLP_SCOPE_NAME: instrumentation-leaf
+  ZSCALER_FEED_ID: web-feed
+  NETSKOPE_ORIGIN: https://tenant.example.test
+  NETSKOPE_START_EPOCH: ''

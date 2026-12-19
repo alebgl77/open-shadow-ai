@@ -2,6 +2,8 @@
 
 This guide covers scoped collector credentials, local delivery queues, pipeline recovery and identity retention. It describes one organization per installation. Complete the [deployment](deployment.md) and [source coverage](collectors.md) checks before enrolling a pilot; installation does not configure a mirror, directory, GPO or fleet manager.
 
+Continuous OTLP/HTTP, Netskope Application and Zscaler Cloud NSS Web use separate enrolled credentials and single-writer persistent queues. Follow [continuous collection](continuous-collection.md) for optional Compose/Kubernetes, private-copy init, vendor limits, receiver health, outage/restart and coordinated key rotation. Source health is advisory and does not prove complete capture.
+
 ## Enroll a collector
 
 Sign in as an administrator and open **Sources & coverage → Enrolled collectors → Enroll collector**. Choose an immutable ID, a display name and the smallest source scope needed. Save the one-time key directly to a private file through your approved secret-management channel. Analysts can read operational collector status; enrollment, rotation, revocation and the credential registry require an administrator. Viewer accounts cannot access these operations.
@@ -46,7 +48,7 @@ HTTP ingestion and endpoint telemetry use shared exact Redis entry admission. A 
 
 ## Configure private persistent queues
 
-Endpoint, network and syslog collectors retain prepared batches in a standard-library SQLite spool before delivery. Entra retains rejected prepared chunks in process memory and retries them before collecting a new inventory; it has no crash-durable spool. These SQLite spool guarantees do not apply to it or to the AD exporter's retained JSON files.
+Endpoint, network, syslog and continuous HTTP collectors retain prepared batches in a standard-library SQLite spool before delivery. Entra retains rejected prepared chunks in process memory and retries them before collecting a new inventory; it has no crash-durable spool. These SQLite spool guarantees do not apply to it or to the AD exporter's retained JSON files.
 
 | Setting | Default | Maximum |
 |---|---|---|
