@@ -69,11 +69,11 @@ BUSYBOX = {release: dict.fromkeys(("busybox", "busybox-binsh", "ssl_client"), ve
 BUSYBOX_INPUT_FILES = {
     ".gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
     "archive-paths.txt": "22636e3f39a71532673330e74562f8b8eec6c990b9d55b9684418d0bcfbaf43d",
-    "build.sh": "748665d44d451458272be191cb8f34c131738d5858bbca6d764beb4824319a18",
+    "build.sh": "ea27525d92b9f9394fe805ce064183550d4398bd8b4ce17f38dd68d6c6380112",
     "inputs.lock": "c223dcd567f440db5191ed56f3f9d8bbd518400a87083cad145e309aec3d6f05",
     "install.sh": "26606ffc0a3c4ebde39aa2fef2bafcb899fe297c8e0f8d232cb5939a6c7cd6b2",
     "package-paths.txt": "b7a3a284b1d059daeff498a0ad48ffeda3bf3454ad5288662718aa7782d67bee",
-    "README.md": "32af7e4ba29188f47a466288450e54b97467a9ce92db9006917c33b10cddf677",
+    "README.md": "e84ebc0bbb7fbc887ec860460256267e8496d819399d56d324f9bb3f0506d4fd",
     "sources.sha256": "2efe1753f2856e427cdf2e15a6035ceade8a4cbe7206d62088ecaf9f9f00ff24",
 }
 BUSYBOX_DIRECTORIES = ("requirements/service-builds/busybox", "frontend/maintenance/busybox")
@@ -267,7 +267,7 @@ def _check_busybox_stage(path: Path, directory: str, compiler: str) -> None:
     expected = (f"COPY {copied} /busybox-helper/\n"
                 f"RUN printf '%s\\n' {checks} | sha256sum -c -     && sh /busybox-helper/build.sh fetch\n"
                 "RUN --network=none --mount=type=tmpfs,target=/root/.abuild     "
-                "sh /busybox-helper/build.sh build /out")
+                "timeout 900 sh /busybox-helper/build.sh build /out")
     if body != expected:
         raise ValueError("BusyBox helper stage must retain its exact context, offline build and tmpfs key")
     source = ("amd64=alpine-publisher,arm64=project-rebuild;aports=" + BUSYBOX_COMPONENT["aports_commit"])

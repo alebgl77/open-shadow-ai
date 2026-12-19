@@ -38,6 +38,44 @@ It is not a substitute for authenticated build inputs or signed final OCI
 provenance. Ephemeral signing means signed APK bytes are not deterministic.
 These are project-rebuilt ARM packages, not Alpine publisher-signed ARM bytes.
 
+The entire offline build helper has one outer 900-second deadline. It runs the
+standard abuild preparation, build, check and packaging phases explicitly; no
+phase failure permits packaging or export. Metadata and signing retain locale C
+and SOURCE_DATE_EPOCH=1797524148. The original APKBUILD, 49 patches, runtime
+source and configurations are unchanged. Both dynamic and extras upstream
+testsuites run, with only their check process using C.UTF-8 so Unicode tree
+expectations match the configured locale support.
+The watched helper retains ownership of each direct Perl supervisor and the
+separate HTTP fixture through interruptible shell waits. Each supervisor creates
+one command child in its own session; cancellation stops that owned process group,
+including compiler/test descendants, and reaps its child before returning failure.
+Group teardown precedes reaping the leader, preserving its wait identity, and
+uses immediate TERM-to-KILL escalation without a fresh per-phase time budget.
+Success and ordinary command failure also terminate any remaining owned group
+members. Check environment changes remain confined to the command child.
+
+There is one explicit project test portability adaptation after standard prepare:
+the 1133-byte date-timezone test must have SHA256
+f1ad7bc467b8ba57c34bfa8816e68d773e4e66d8952103a9197c8bd5c3d91fa9.
+Only its initial Z-positive block changes: musl 1.2.6 rejects that spelling, so
+the test requires status 1, empty stdout and the exact invalid-date stderr, then
+tests numeric +0000 with the original successful output assertion. All original
++0600, -0600 and four daylight-saving assertions remain byte-identical. The
+bundled build.sh contains the complete adaptation and refuses any other preimage;
+the original corresponding source and its 86-file hash inventory stay unchanged.
+
+All four original wget tests run unchanged, including their actual HTTP commands
+and file assertions. During check only, lowercase http_proxy points to an owned
+Perl fixture bound to 127.0.0.1 on an ephemeral port. It never resolves or relays
+an external request: only four exact GET http://www.google.com/ HTTP/1.1 requests
+with the expected Host are accepted, each returning the fixed 28-byte body
+"hermetic HTTP fixture index\n". Headers are capped at 8192 bytes and each
+request has an absolute ten-second deadline. The server remains bounded by the
+whole build deadline, rejects extra/invalid requests or an incorrect count, and
+is reaped on success, failure and termination. Skip and proxy-bypass environment
+variables are cleared; no additional tests are skipped, the original configured
+selection remains, and networking stays none.
+
 For corresponding source, the ARM image carries SOURCE.tar.gz and its SHA256
 under /usr/share/shadai/busybox-source/. It contains the exact upstream source,
 complete aports recipe, all patches/config/helper files, GPL license, and these
@@ -50,7 +88,7 @@ after creating recipe/. Verify its 86 files there using the bundled
 build/sources.sha256; the upstream tarball and all 49 patches are included.
 To reproduce, unpack SOURCE.tar.gz, then run `sh build/build.sh fetch` inside the
 pinned native arm64 builder with build/ available read-only. Next run
-`sh build/build.sh build /out` with networking disabled and a tmpfs mounted at
+`timeout 900 sh build/build.sh build /out` with networking disabled and a tmpfs mounted at
 /root/.abuild. This uses only the exact verified inputs.lock bytes, creates a
 fresh ephemeral signing key, and runs standard abuild. The official recipe also builds
 unshipped subpackages in the disposable builder; only the three reviewed APKs
