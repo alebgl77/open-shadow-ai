@@ -363,7 +363,7 @@ def report(query, *, severity="High", fixed=True):
         artifact = {"id": "literal-id", "name": query.split(":")[4], "version": query.split(":")[5],
                     "purl": "", "cpes": [query]}
     return {"source": {"type": "purl" if query.startswith("pkg:") else "cpe", "target": query},
-            "descriptor": {"name": "grype", "version": "0.120.1", "configuration": {},
+            "descriptor": {"name": "grype", "version": "0.124.0", "configuration": {},
                            "db": {"status": {}, "providers": {"public-model": {}}}},
             "matches": [{"artifact": artifact, "vulnerability": {"id": "CVE-public-test", "severity": severity,
                          "fix": {"versions": ["9.9.9"] if fixed else [], "state": "fixed" if fixed else "not-fixed"}}}]}

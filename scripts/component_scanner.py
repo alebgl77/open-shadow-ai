@@ -442,7 +442,7 @@ def validate_report(report, *, query, configuration, database_status):
     if not isinstance(descriptor, dict) or not isinstance(database, dict) or \
             set(database) != {"status", "providers"} or database.get("status") != database_status or \
             not isinstance(database.get("providers"), dict) or not database["providers"] or \
-            descriptor.get("name") != "grype" or descriptor.get("version") != "0.120.1" or \
+            descriptor.get("name") != "grype" or descriptor.get("version") != "0.124.0" or \
             descriptor.get("configuration") != configuration or \
             report.get("source") != {"type": source_type, "target": query}:
         raise ValueError("Complement query/tool/configuration/database echo mismatch")

@@ -23,19 +23,23 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-VERSION = "0.120.1"
-COMMIT = "6f8d854af29d3a3086b11a84afa51554a2a245fe"
-CHECKSUM_FILE = "c25b6095265b44fd9bbb9dbe76aca8daa394c5f0490793d2b52b16be4f5b71b1"
+VERSION = "0.124.0"
+COMMIT = "f28c64817b91de352e6ecc6e90303b644c627b70"
+CHECKSUM_FILE = "42cbbc26798703a3281e72cf008336b01cbcd6c1f1f3884595e1ebe8f6ab6c38"
+SUPPORTED_DB_SCHEMA = "v6.1.11"
+CLIENT_DB_SCHEMA = "v6.1.11"
 PINS = {
-    "linux/amd64": ("0a9ee97ef5ae2ee953b0a80098105052e846cdbe319a57d808b519c33cd1343d", 32270829),
-    "linux/arm64": ("29f47391dc283aa79fcc38e65224cd61f64dec0ecfd0db7074128ebf8ff23514", 29446856),
+    "linux/amd64": ("eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe", 33110825),
+    "linux/arm64": ("aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145", 30097764),
 }
 CHUNK = 1024 * 1024
 MAX_JSON = 128 * CHUNK
 MAX_BINARY = 256 * CHUNK
 MAX_DB_FILE = 2 * 1024 * CHUNK
-MAX_WORKSPACE = 4 * 1024 * CHUNK
-MAX_SQLITE_DB_FILE = MAX_WORKSPACE
+# Official v6.1.11 hydration was measured at 4,326,338,560 DB bytes and
+# 4,453,854,653 total bytes. Keep finite, separate file and aggregate caps.
+MAX_WORKSPACE = 6 * 1024 * CHUNK
+MAX_SQLITE_DB_FILE = 5 * 1024 * CHUNK
 MAX_ENTRIES = 128
 MAX_QUERIES = 32
 WALL_SECONDS = 600
@@ -842,8 +846,9 @@ def validate_status(value, cache, fetched_at):
         raise GrypeRuntimeError("database")
     if value.get("valid") is not True or value.get("error") is not None and value.get("error") != "":
         raise GrypeRuntimeError("database")
-    if not isinstance(value.get("schemaVersion"), str) or \
-            not re.fullmatch(r"v6\.\d{1,3}\.\d{1,3}", value["schemaVersion"]):
+    # A model-compatible database may add matching semantics. Qualify its exact
+    # schema independently from the pinned client's import marker.
+    if type(value.get("schemaVersion")) is not str or value["schemaVersion"] != SUPPORTED_DB_SCHEMA:
         raise GrypeRuntimeError("database")
     if value.get("path") != str(cache / "6" / "vulnerability.db"):
         raise GrypeRuntimeError("database")
@@ -1080,7 +1085,7 @@ class Runtime:
         self.prepare_phase = "import_validation"
         imported = self.db_guards["import.json"].read_json()
         if imported.get("source") != self.database_status["from"] or \
-                imported.get("client_version") != "v6.1.10" or \
+                imported.get("client_version") != CLIENT_DB_SCHEMA or \
                 not isinstance(imported.get("digest"), str) or \
                 not re.fullmatch(r"xxh64:[0-9a-f]{16}", imported["digest"]):
             raise GrypeRuntimeError("database")
