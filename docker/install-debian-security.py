@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
 ARCHIVE = "https://security.debian.org/debian-security/pool/updates/main"
-# DSA-6549-1, DSA-6607-1, DSA-6613-1, DSA-6657-1, DSA-6682-1 and DSA-6693-1.
+# DSA-6549-1, DSA-6607-1, DSA-6613-1, DSA-6657-1, DSA-6682-1, DSA-6693-1 and DSA-6714-1.
 # Verify all bytes before invoking dpkg.
 # Digests and sizes come from the signed trixie-security indexes for each architecture.
 PACKAGES = (
@@ -43,6 +43,14 @@ PACKAGES = (
         "amd64": ("e525d011b6f9911b831260b9204e421c0fc1c3bf007b0070d4928ee7f7f4b890", 1524276),
         "arm64": ("d7ea0b39752015615fe84e30db6dd724da8d0a27a506b75f3aa83814d84cf6d4", 1488836),
     }),
+    ("s/shadow/login.defs_4.17.5-0+deb13u1_all", {
+        "amd64": ("3fb067d6e9491eb88024ed12f2356394c1ae60e6da50291830ec9bccb28bd798", 186252),
+        "arm64": ("3fb067d6e9491eb88024ed12f2356394c1ae60e6da50291830ec9bccb28bd798", 186252),
+    }),
+    ("s/shadow/passwd_4.17.5-0+deb13u1", {
+        "amd64": ("35deae8ce611c865bc9fc88120d9e4eaa93e001324a1db8403adfec280ce693b", 1227048),
+        "arm64": ("d3155608228bd2a3d671cab10854cf2e0ad610695098dab78724cf794499af97", 1205352),
+    }),
     ("a/apt/libapt-pkg7.0_3.0.4", {
         "amd64": ("577eb8f489de419290102364892dbd13ca256297b61f96d61b114fd4ac18be41", 1113872),
         "arm64": ("39e4d074bc4f2081666a3625561a430fedb0c85b1a6a657c02760383232304bd", 978204),
@@ -62,7 +70,7 @@ def main() -> None:
         packages = []
         for package, pins in PACKAGES:
             digest, size = pins[arch]
-            name = f"{package}_{arch}.deb"
+            name = f"{package}.deb" if package.endswith("_all") else f"{package}_{arch}.deb"
             with urlopen(f"{ARCHIVE}/{name}", timeout=45) as response:
                 data = response.read(size + 1)
             if len(data) != size or sha256(data).hexdigest() != digest:

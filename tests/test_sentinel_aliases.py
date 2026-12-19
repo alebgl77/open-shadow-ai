@@ -25,8 +25,9 @@ def related(identifier=CVE, **changes):
 
 
 def report(*, primary=PRIMARY):
-    # Public identity excerpt from both original Grype 0.120.1 native reports.
-    return {"descriptor": {"name": "grype", "version": "0.120.1", "configuration": {},
+    # Synthetic current-tool report with public identities from the original
+    # Grype 0.120.1 native reports; those original reports are not rewritten.
+    return {"descriptor": {"name": "grype", "version": "0.124.0", "configuration": {},
                            "db": {"status": {}, "providers": {"bitnami": {}, "nvd": {}}}},
             "source": {"type": "cpe", "target": QUERY}, "ignoredMatches": [],
             "matches": [{"artifact": {"id": "redis-query", "name": "redis", "version": "5.0.0", "cpes": [QUERY]},

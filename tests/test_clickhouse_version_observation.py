@@ -310,8 +310,10 @@ def integrated(tmp_path, monkeypatch):
         # tests; the Windows full-collector fixture models those boundaries.
         monkeypatch.setattr(OBSERVER, "clear_stale_receipt", lambda path: path.unlink(missing_ok=True))
     root = tmp_path / "source"
-    for directory in ("requirements", "scripts", "deploy/service-builds"):
+    for directory in ("requirements", "scripts", "deploy/service-builds", "docker", "frontend/maintenance"):
         shutil.copytree(ROOT / directory, root / directory)
+    for name in ("Dockerfile", ".gitattributes"):
+        shutil.copyfile(ROOT / "frontend" / name, root / "frontend" / name)
     (root / ".github/workflows").mkdir(parents=True)
     shutil.copy2(ROOT / ".github/workflows/ci.yml", root / ".github/workflows/ci.yml")
     shutil.copy2(ROOT / ".dockerignore", root / ".dockerignore")
@@ -331,8 +333,8 @@ def integrated(tmp_path, monkeypatch):
     predicate = current["provenance"][0]["statement"]["predicate"]
     predicate["runDetails"]["metadata"]["buildkit_metadata"]["source"]["infos"][0]["data"] = \
         base64.b64encode(recipe).decode()
-    predicate["buildDefinition"]["internalParameters"]["buildConfig"]["llbDefinition"] = \
-        binding.expected_clickhouse_graph(recipe, "linux/amd64")
+    graph = binding.expected_clickhouse_graph(recipe, "linux/amd64", (root / ".dockerignore").read_bytes())
+    MODELS.project_current_graph(predicate, graph, "clickhouse")
     predicate["buildDefinition"]["resolvedDependencies"] = MODELS.resolved_dependencies(root)
     monkeypatch.setattr(OBSERVER, "ROOT", root)
     monkeypatch.setattr(OBSERVER, "native_platform", lambda: "linux/amd64")
@@ -395,6 +397,62 @@ def integrated(tmp_path, monkeypatch):
     state.args = SimpleNamespace(input=archive, platform="linux/amd64", source_commit=current["capture"]["merge"],
                                  repository="alebgl77/open-shadow-ai", output=output)
     return state
+
+
+def run_main(args, monkeypatch):
+    monkeypatch.setattr(OBSERVER.sys, "argv", ["observe-clickhouse-version.py", "--input", str(args.input),
+        "--platform", args.platform, "--source-commit", args.source_commit, "--repository", args.repository,
+        "--output", str(args.output)])
+    return OBSERVER.main()
+
+
+@pytest.mark.parametrize("stage,error,diagnostic", [
+    ("binding", ValueError("secret-tripwire: /private/source"), "source projection binding failed"),
+    ("binding", RuntimeError("secret-tripwire: /private/source"),
+     "native principal observation or owned cleanup failed"),
+    ("documents", ValueError("secret-tripwire: /private/source"),
+     "native principal observation or owned cleanup failed"),
+])
+def test_source_binding_diagnostic_is_fixed_and_precedes_observer_creation(
+        integrated, monkeypatch, capsys, stage, error, diagnostic):
+    integrated.output.write_bytes(b'{"status":"old"}')
+    original, constructed = OBSERVER.script, []
+    def refuse(*args, **kwargs):
+        raise error
+    def script(name):
+        value = original(name)
+        if name == "component_source":
+            if stage == "binding":
+                value.bind_clickhouse = refuse
+            else:
+                value.subject_documents = refuse
+        return value
+    def observer(**kwargs):
+        constructed.append(kwargs)
+        raise AssertionError("observer constructed after source refusal")
+    monkeypatch.setattr(OBSERVER, "script", script)
+    monkeypatch.setattr(OBSERVER, "Observer", observer)
+    assert run_main(integrated.args, monkeypatch) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == f"REFUSED: {diagnostic}\n"
+    assert constructed == [] and integrated.model.calls == []
+    assert integrated.events == ["layout-enter", "layout-cleanup"]
+    assert not integrated.published and not integrated.output.exists()
+
+
+@pytest.mark.parametrize("kind", ["observation", "cleanup", "unknown"])
+def test_other_observation_and_cleanup_failures_keep_the_generic_diagnostic(integrated, monkeypatch, capsys, kind):
+    error = (RuntimeError if kind == "unknown" else OBSERVER.ObservationError)("secret-tripwire: /private/observer")
+    if kind == "cleanup":
+        integrated.model.rm_error = error
+    else:
+        integrated.model.start_error = error
+    assert run_main(integrated.args, monkeypatch) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == "REFUSED: native principal observation or owned cleanup failed\n"
+    assert integrated.events == ["layout-enter", "layout-cleanup"]
+    assert sum(args[0] == "create" for args, _ in integrated.model.calls) == 1
+    assert not integrated.published and not integrated.output.exists()
 
 
 def test_full_collector_publishes_bound_receipt_only_after_both_owned_cleanups(integrated):

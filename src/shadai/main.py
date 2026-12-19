@@ -20,6 +20,7 @@ from shadai.api.catalog import router as catalog_router
 from shadai.api.collectors import router as collectors_router
 from shadai.api.dashboard import router as dashboard_router
 from shadai.api.detections import router as detections_router
+from shadai.api.evidence import router as evidence_router
 from shadai.api.exports import router as exports_router
 from shadai.api.extensions import router as extensions_router
 from shadai.api.governance import router as governance_router
@@ -95,6 +96,7 @@ app.include_router(auth_router)
 app.include_router(users_admin_router)
 app.include_router(dashboard_router)
 app.include_router(detections_router)
+app.include_router(evidence_router)
 app.include_router(catalog_router)
 app.include_router(governance_router)
 app.include_router(exports_router)

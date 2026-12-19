@@ -1,4 +1,4 @@
-# Maintained service recipe 7
+# Maintained service recipe 8
 
 These recipes use PostgreSQL 16.16, Redis 7.4.11, ClickHouse 25.8.33.6,
 gosu 1.19, node_exporter 1.12.1 and Prometheus 3.15.0. They replace the final
@@ -20,6 +20,50 @@ downloads are disabled. `go.mod`, `go.sum` and `modules.txt` fix the module
 graph. Go verifies downloads through `proxy.golang.org` and `sum.golang.org`,
 verifies the module cache, checks the complete selected graph and builds with
 `-mod=readonly`, `CGO_ENABLED=0`, `-trimpath` and `-buildvcs=false`.
+
+Recipe 8 refreshes the immutable official PostgreSQL 16.16 base index.
+The five maintained service tags and recipe labels advance together. The
+Go compiler, Go publisher sources and module graphs follow recipe 7.
+The nginx-unprivileged 1.30.9 frontend base index is also
+refreshed. Both official base configurations retain their exact runtime
+settings on amd64 and arm64. Native image evidence and scans are required
+for the rebuilt outputs.
+
+Recipe 8 also selects BusyBox, busybox-binsh and ssl_client 1.37.0-r35 on
+Alpine 3.24. amd64 retains the exact publisher-signed APK bytes. Because the
+official stable arm64 repository still publishes vulnerable r32, arm64 uses
+a project rebuild of the unmodified Alpine stable APKBUILD at commit
+6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c, authenticated by the signed official
+x86_64 package index. The complete 49-patch set and all 86 recipe files,
+upstream source, configuration and exact 46-package signed native build
+dependency closure are locked under `busybox/`. Standard abuild runs offline
+with the pinned native Alpine toolchain. Only the three reviewed r35 APKs
+leave the trusted build stage. The fresh package-signing private key lives
+only on BuildKit tmpfs; its public key is mounted read-only for installation
+and is not added to the final trust store. These ARM bytes are project
+rebuilds, not Alpine publisher-signed artifacts. Per-build hashes verify
+the handoff; authenticated inputs and final signed OCI provenance establish
+the source boundary. Ephemeral package signatures are not deterministic.
+
+The recipe fetches the exact commit from the official GitHub aports mirror:
+`https://codeload.github.com/alpinelinux/aports/tar.gz/6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c`,
+14,236,075 bytes, SHA256
+`d8cef8fcaf10ce4c3f1138b020a4bd9de9ef8dc8adcefceff1f98f9edda28e65`,
+with a 32MiB download cap. It extracts only the exact 86 reviewed regular
+BusyBox source files and verifies their unchanged hashes and recipe checksums.
+The full repository archive remains builder-only. The distributed source
+bundle contains a compact archive of those 86 files; its validator checks
+complete membership, file types and every inner SHA256. Unrelated repository
+files are neither extracted nor distributed. GitLab is not a required input.
+
+The ARM image distributes complete corresponding source and build/install
+instructions in `/usr/share/shadai/busybox-source/SOURCE.tar.gz`, with its
+per-build SHA256 in `SOURCE.sha256` beside it. The bundle includes the exact
+upstream tarball, complete aports recipe and all 49 patches/config/helper
+files, GPL-2.0 license, input locks and project build scripts. No signing key
+is included. Native ARM compilation, runtime behavior and final image scans
+remain mandatory qualification; local emulation timing does not prove them.
+Redis stays on the separately reviewed Alpine 3.21 publisher r15 packages.
 
 Recipe 7 updates the Prometheus OpenTelemetry Go SDK and trace API to 1.47.0.
 The core API, metric API and metric SDK also move to 1.47.0. The core API

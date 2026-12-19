@@ -2,6 +2,7 @@ import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios'
 import { ANTI_HR_NOTICE, DETECTION_SORT_COLUMNS, type Detection, type TimelineEntry } from './detections'
 import type { CatalogItem } from '@/types'
 import { demoApproval, demoPolicies, resetPolicies } from './demoGovernance'
+import { demoEvidence } from './demoEvidence'
 import { csvCell } from '@/lib/export'
 import { NETWORK_PROTOCOLS, type NetworkEvent, type NetworkProtocol, type NetworkRelation } from './network'
 import { CATALOG_MATCHES, ENABLED_STATES, IDENTITY_DAYS_DEFAULT, INSTALL_SOURCES, INVENTORY_SORT_COLUMNS, SORT_ORDERS, enabledState, type ExtensionInventoryItem, type ExtensionVersionChange, type InventorySortColumn, type StoredInstallSource } from './inventory'
@@ -256,6 +257,7 @@ export function demoRequest(method: string, input: string, body: Record<string, 
   const url = new URL(input, 'https://demo.invalid')
   const path = url.pathname
   const params = url.searchParams
+  if (path === '/evidence/relations' || path === '/evidence/events') return demoEvidence(path, params)
   if (path === '/dashboard/summary') {
     const visible = detectionScope(false)
     return { total: visible.length, unsanctioned: visible.filter(d => d.classification === 'unsanctioned').length, high_risk: visible.filter(d => d.risk_score >= 71).length, unreviewed: visible.filter(d => d.analyst_status === 'new').length }

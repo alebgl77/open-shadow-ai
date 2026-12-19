@@ -23,3 +23,17 @@ tmp
 SHADAI_DESIGN_PACKAGE.md
 docs/assets/*.png
 artifacts
+**/.git
+**/.Codex
+**/.codex
+**/.claude
+**/.tierdecay
+**/.agents
+**/.env*
+**/secrets
+**/SHADAI_DESIGN_PACKAGE.md
+**/shadai-agent.yaml
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12

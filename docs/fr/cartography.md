@@ -2,7 +2,28 @@
 
 [English](../cartography.md) | [Français](cartography.md) | [简体中文](../zh-CN/cartography.md)
 
-La vue `/cartography` d'Open Shadow AI relie observations réseau et installations déclarées sur les postes aux services du catalogue IA. Elle permet d'examiner les preuves conservées ; elle ne scanne pas les postes et n'établit pas un usage réel de l'IA. Cette fonctionnalité nécessite une révision source contenant la route de cartographie : consignez le commit exact déployé plutôt que de vous fier au numéro de préversion.
+
+Open Shadow AI ouvre `/cartography` sur **Toutes les sources**. Cette carte relie le périmètre de collecte (type, collecteur et site), l'association enregistrée au catalogue et le modèle rapporté lorsqu'il existe. Elle comprend les événements reçus des neuf types de sources. La vue **Réseau et installations** conserve le graphe 3D/liste et les radars décrits plus bas.
+
+![Topologie multi-sources réelle en français, neuf sources synthétiques et un modèle rapporté](../assets/usage-cartography.fr.png)
+
+Console réelle, preuves synthétiques, démonstration de métadonnées.
+
+## Topologie des preuves multi-sources
+
+Choisissez 24 ou 168 heures, puis une source ou un niveau de preuve. Ces filtres et la recherche littérale soumise s'appliquent côté serveur avant la limite de 500 relations. La recherche porte sur les libellés enregistrés du collecteur, du site, de l'application, de l'identifiant catalogue, du fournisseur et du modèle, y compris les groupes omis du précédent échantillon. Présence, observation et usage rapporté sont distingués. Fournisseur et modèle sont des déclarations de la source. Les libellés de collecteur, de site et d'application donnent un contexte de collecte sans identifier une personne ou un appareil. Une association absente au catalogue reste non attribuée.
+
+Les totaux portent sur le périmètre complet et indiquent les relations et événements retournés ainsi que toute troncature. Les relations sont présentées par pages de 12. La répartition des sources suit le même périmètre de recherche. **Examiner la relation** ouvre les événements de la même fenêtre UTC et du même tuple exact, y compris les valeurs inconnues vides. Chaque événement conserve son UUID, sa date, sa provenance, son domaine, son parseur et son association enregistrée. Les arrivées tardives peuvent modifier les données de cette fenêtre ; elle ne fige pas les écritures. Les sommes de jetons et de coûts indiquent aussi le nombre d'événements renseignés. Les valeurs absentes restent inconnues et un zéro rapporté reste zéro. Plusieurs couches de télémétrie peuvent décrire une opération ; les totaux d'événements ne constituent pas des comptes de requêtes vérifiés.
+
+**Actualiser les preuves** remplace l'instantané et ferme les anciens détails. Un changement de filtre, de session ou d'autorisation efface aussi la sélection. L'accès exige le rôle analyste ou administrateur. Les événements d'inventaire affichés ici couvrent la fenêtre choisie ; l'inventaire des installations garde son propre périmètre de rétention. Les lectures authentifiées `/api/v1/evidence/relations` et `/api/v1/evidence/events` acceptent `hours` et un `end` fixé, avec filtres exacts et pagination bornée. Une fenêtre dépassant les données conservées est refusée.
+
+L'[importateur JSON OTLP (guide en anglais)](../otel.md) apporte les métadonnées des applications instrumentées. Configurez l'exporteur pour omettre le contenu des messages. Les appareils non gérés, les flux chiffrés ou contournés et les applications non instrumentées restent des lacunes. La démo fournit neuf sources fictives ; les collecteurs réels doivent être enrôlés et qualifiés sur le déploiement.
+
+Les quantités de jetons sont des nombres JSON jusqu’à `9007199254740991`, puis des chaînes décimales canoniques au-delà. La console les affiche avec `BigInt`, sans arrondi ; `null` reste inconnu. Les clients doivent préserver ces chaînes et éviter leur conversion en nombres flottants. Les coûts conservent leur représentation numérique en USD.
+
+## Référence de la vue réseau et installations
+
+La suite du guide décrit la vue **Réseau et installations**, illustrée par la capture existante.
 
 ![Interface réelle de cartographie en français, avec IP sources, postes déclarés et services du catalogue distincts ; données fictives de démonstration](../assets/cartography-3d.fr.png)
 

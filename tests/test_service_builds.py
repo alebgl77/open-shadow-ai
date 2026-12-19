@@ -44,7 +44,8 @@ def load_models():
 def service_tree(tmp_path):
     for directory in ("requirements", "docker", "deploy/service-builds"):
         shutil.copytree(ROOT / directory, tmp_path / directory)
-    for filename in ("frontend/Dockerfile", "deploy/qualification/compose.yaml"):
+    shutil.copytree(ROOT / "frontend/maintenance", tmp_path / "frontend/maintenance")
+    for filename in ("frontend/Dockerfile", "frontend/.gitattributes", "deploy/qualification/compose.yaml"):
         target = tmp_path / filename
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / filename, target)
@@ -83,6 +84,9 @@ def test_archive_verification_downloads_each_native_package_once(monkeypatch):
     for native in packages.values():
         for entries in native.values():
             for entry in entries:
+                if entry.get("source_kind") == "project-rebuild":
+                    assert "url" not in entry
+                    continue
                 payload = entry["url"].encode()
                 entry.update(bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest())
                 expected.add(entry["url"])
@@ -129,7 +133,7 @@ def test_actual_recipes_inventory_and_deployed_roles_are_complete(service_tree):
     assert all("@sha256:" in value["reference"] for value in images.values() if value["role"] == "build-only")
     assert images["prometheus-base"] == {"role": "build-only", "reference": "prom/prometheus:v3.15.0@sha256:"
                                          "efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e"}
-    assert images["prometheus"] == {"role": "derived-runtime", "reference": "shadai/prometheus:3.15.0-maintained.7",
+    assert images["prometheus"] == {"role": "derived-runtime", "reference": "shadai/prometheus:3.15.0-maintained.8",
                                     "dockerfile": "deploy/service-builds/Dockerfile.prometheus"}
 
 
@@ -261,7 +265,7 @@ def test_native_package_matrix_has_the_reviewed_patch_versions(service, arch):
         if entry["package"] in {"musl", "musl-utils"}:
             assert service == "clickhouse" and entry["version"] == "1.2.6-r3"
         elif entry["package"] in busybox:
-            assert entry["version"] == ("1.37.0-r15" if service == "redis" else "1.37.0-r32")
+            assert entry["version"] == ("1.37.0-r15" if service == "redis" else "1.37.0-r35")
         elif entry["package"] != "zlib":
             assert entry["version"] == ("3.3.7-r2" if service == "redis" else "3.5.10-r0")
 
@@ -588,7 +592,7 @@ def test_gosu_module_closure_tampering_is_detected(service_tree, filename):
         PINS.check_service_builds(service_tree, PINS.inventory(service_tree))
 
 
-@pytest.mark.parametrize("revision", [2, 3, 4, 5, 6, 8, True, "7"])
+@pytest.mark.parametrize("revision", [2, 3, 4, 5, 6, 7, True, "8"])
 def test_global_recipe_revision_cannot_drift(service_tree, revision):
     edit_manifest(service_tree, lambda manifest: manifest.update(recipe_version=revision))
     with pytest.raises(ValueError, match="unknown maintained service manifest"):
@@ -600,8 +604,8 @@ def test_refreshed_hash_cannot_authorize_a_stale_recipe_label(service_tree, serv
     name = f"deploy/service-builds/Dockerfile.{service}"
     path = service_tree / name
     value = path.read_text()
-    assert 'io.shadai.maintenance.recipe="7"' in value
-    path.write_text(value.replace('io.shadai.maintenance.recipe="7"', 'io.shadai.maintenance.recipe="2"'))
+    assert 'io.shadai.maintenance.recipe="8"' in value
+    path.write_text(value.replace('io.shadai.maintenance.recipe="8"', 'io.shadai.maintenance.recipe="2"'))
     edit_manifest(service_tree, lambda manifest: manifest["files"].update(
         {name: hashlib.sha256(path.read_bytes()).hexdigest()}))
     with pytest.raises(ValueError, match="approved global revision"):
@@ -617,19 +621,19 @@ def test_rehashed_recipe_label_decoys_and_overrides_are_rejected(service_tree, m
     value = path.read_text()
     label = "io.shadai.maintenance.recipe"
     if mutation in {"comment", "run", "continued-run", "env", "other-label", "missing-label"}:
-        value = value.replace(f'{label}="7"', f"{label}=2")
-        decoys = {"comment": f'# {label}="7"\n', "run": f'RUN echo \'{label}="7"\'\n',
-                  "continued-run": f'RUN echo \\\n  {label}="7"\n',
-                  "env": f'ENV NOTE=\'{label}="7"\'\n', "other-label": f'LABEL note=\'{label}="7"\'\n',
-                  "missing-label": f'# {label}="7"\n'}
+        value = value.replace(f'{label}="8"', f"{label}=2")
+        decoys = {"comment": f'# {label}="8"\n', "run": f'RUN echo \'{label}="8"\'\n',
+                  "continued-run": f'RUN echo \\\n  {label}="8"\n',
+                  "env": f'ENV NOTE=\'{label}="8"\'\n', "other-label": f'LABEL note=\'{label}="8"\'\n',
+                  "missing-label": f'# {label}="8"\n'}
         value += decoys[mutation]
         if mutation == "missing-label":
             value = value.replace(f"{label}=2", "io.shadai.other=2")
     elif mutation == "same-instruction-override":
-        value = value.replace(f'{label}="7"', f'{label}="7" {label}=2')
+        value = value.replace(f'{label}="8"', f'{label}="8" {label}=2')
     else:
         overrides = {"later-unquoted": f"{label}=2", "later-single-quoted": f"{label}='2'",
-                     "later-quoted-key": f'"{label}"=2', "duplicate-approved": f"{label}=7"}
+                     "later-quoted-key": f'"{label}"=2', "duplicate-approved": f"{label}=8"}
         value += "LABEL " + overrides[mutation] + "\n"
     path.write_text(value)
     edit_manifest(service_tree, lambda manifest: manifest["files"].update(
@@ -641,15 +645,15 @@ def test_rehashed_recipe_label_decoys_and_overrides_are_rejected(service_tree, m
 
 
 @pytest.mark.parametrize("assignment", [
-    "io.shadai.maintenance.recipe=7", '"io.shadai.maintenance.recipe"="7"',
-    "'io.shadai.maintenance.recipe'='7'", "io.shadai.maintenance.recipe='7'",
-    "io.shadai.maintenance.recipe=\\7", "io.shadai.maintenance.recipe=\\\n7",
-    "io.shadai.maintenance.\\\nrecipe=7", "io.shadai.maintenance.recipe=\\\n# ignored comment \\\n7",
+    "io.shadai.maintenance.recipe=8", '"io.shadai.maintenance.recipe"="8"',
+    "'io.shadai.maintenance.recipe'='8'", "io.shadai.maintenance.recipe='8'",
+    "io.shadai.maintenance.recipe=\\8", "io.shadai.maintenance.recipe=\\\n8",
+    "io.shadai.maintenance.\\\nrecipe=8", "io.shadai.maintenance.recipe=\\\n# ignored comment \\\n8",
 ])
 def test_rehashed_recipe_accepts_actual_quoted_unquoted_and_continued_labels(service_tree, assignment):
     name = "deploy/service-builds/Dockerfile.clickhouse"
     path = service_tree / name
-    value = path.read_text().replace('LABEL io.shadai.maintenance.recipe="7"', "  lAbEl\t" + assignment)
+    value = path.read_text().replace('LABEL io.shadai.maintenance.recipe="8"', "  lAbEl\t" + assignment)
     path.write_text(value)
     edit_manifest(service_tree, lambda manifest: manifest["files"].update(
         {name: hashlib.sha256(path.read_bytes()).hexdigest()}))
@@ -697,12 +701,20 @@ def test_frontend_uses_the_same_native_alpine_packages_as_clickhouse(arch):
     manifest = PINS.check_service_builds(ROOT, PINS.inventory())
     entries = {item["package"]: item for item in manifest["packages"]["clickhouse"][arch]}
     for package, entry in entries.items():
+        if package in PINS.BUSYBOX["v3.24"]:
+            assert "sh /busybox-helper/install.sh install /busybox" in recipe
+            if arch == "aarch64":
+                assert entry == {"package": package, "architecture": arch, "version": "1.37.0-r35",
+                                 "source_kind": "project-rebuild", "component": "busybox"}
+            else:
+                inputs = (ROOT / PINS.BUSYBOX_COMPONENT["input_lock"]).read_text()
+                assert entry["sha256"] in inputs and entry["url"] in inputs
+            continue
         assert entry["sha256"] in native
         assert entry["url"].replace("/" + arch + "/", "/$arch/") in recipe
         assert f"'{package}={entry['version']}'" in recipe
     install = ("apk add --no-network /packages/musl.apk /packages/musl-utils.apk /packages/zlib.apk "
-               "/packages/libcrypto3.apk /packages/libssl3.apk /packages/busybox.apk "
-               "/packages/busybox-binsh.apk /packages/ssl_client.apk")
+               "/packages/libcrypto3.apk /packages/libssl3.apk")
     assert install in recipe
     assert "--allow-untrusted" not in recipe
 
@@ -738,11 +750,11 @@ def test_runtime_recipes_keep_native_authentication_and_compiler_guards():
                           component["web_ui"]["sha256"] + "  /tmp/web-ui.tar.gz' | sha256sum -c -",
                           "cp embed.go.tmpl embed.go", "gzip -c", "sort -z | xargs -0 echo //go:embed >> embed.go",
                           "echo var EmbedFS embed.FS >> embed.go",
-                          "-tags netgo,builtinassets", "version.Version=3.15.0-shadai.7",
+                          "-tags netgo,builtinassets", "version.Version=3.15.0-shadai.8",
                           "version.Revision=" + component["commit"], "-o /out/prometheus ./cmd/prometheus",
                           "-o /out/promtool ./cmd/promtool", "COPY --from=build /out/prometheus /out/promtool /bin/",
                           "COPY --from=build /src/LICENSE /src/NOTICE /usr/local/share/licenses/shadai/prometheus/",
-                          'io.shadai.maintenance.version="v3.15.0-shadai.7"',
+                          'io.shadai.maintenance.version="v3.15.0-shadai.8"',
                           "RUN /bin/prometheus --version && /bin/promtool --version"):
                 assert guard in recipe, guard
             assert recipe.count("go build ") == 2 and "gzip -n" not in recipe  # busybox gzip has no -n flag.
@@ -867,7 +879,7 @@ def test_go_purl_queries_carry_the_manifest_module_versions_of_the_reviewed_sour
     # release numbers equal their module versions. CPE queries keep the release number that NVD CPEs use.
     scanner = load("component_scanner")
     components = json.loads((ROOT / "requirements/service-builds/manifest.json").read_bytes())["components"]
-    assert set(scanner.MODULE_VERSIONS) == set(scanner.RELEASES) == set(components)
+    assert set(scanner.MODULE_VERSIONS) == set(scanner.RELEASES) == set(components) - {"busybox"}
     assert scanner.MODULE_VERSIONS["prometheus"] == components["prometheus"]["module_version"] == "v0.315.0"
     assert scanner.RELEASES["prometheus"] == components["prometheus"]["tag"].removeprefix("v") == "3.15.0"
     for name in ("gosu", "node-exporter"):
@@ -878,3 +890,79 @@ def test_go_purl_queries_carry_the_manifest_module_versions_of_the_reviewed_sour
         if claim["observed_unversioned"]:
             assert claim["queries"][0] == "pkg:golang/github.com/prometheus/prometheus@v0.315.0"
             assert claim["queries"][1] == "cpe:2.3:a:prometheus:prometheus:3.15.0:*:*:*:*:*:*:*"
+
+
+@pytest.mark.parametrize("directory", PINS.BUSYBOX_DIRECTORIES)
+@pytest.mark.parametrize("mutation", ["missing", "extra", "changed", "rehashed", "nested-directory"])
+def test_busybox_helper_allowlist_and_reviewed_bytes_fail_closed(service_tree, directory, mutation):
+    folder = service_tree / directory
+    path = folder / "inputs.lock"
+    if mutation == "missing":
+        path.unlink()
+    elif mutation == "extra":
+        (folder / "unexpected.txt").write_text("unreviewed")
+    elif mutation == "nested-directory":
+        (folder / "unexpected").mkdir()
+    else:
+        path.write_bytes(path.read_bytes() + b"\n# substituted\n")
+        if mutation == "rehashed":
+            name = f"{directory}/inputs.lock"
+            edit_manifest(service_tree, lambda data: data["files"].update(
+                {name: hashlib.sha256(path.read_bytes()).hexdigest()}))
+    with pytest.raises(ValueError, match="BusyBox helper"):
+        PINS.check_references(service_tree)
+
+
+@pytest.mark.parametrize("mutation", ["version", "architecture", "publisher-claim", "extra-output", "legacy-hash",
+                                     "missing-component", "patch-count-float", "dependency-count-bool"])
+def test_busybox_generated_arm_identity_never_claims_publisher_output_pins(service_tree, mutation):
+    def mutate(data):
+        entries = data["packages"]["postgres"]["aarch64"]
+        entry = next(item for item in entries if item["package"] == "busybox")
+        if mutation == "version":
+            entry["version"] = "1.37.0-r32"
+        elif mutation == "architecture":
+            entry["architecture"] = "x86_64"
+        elif mutation == "publisher-claim":
+            entry["source_kind"] = "alpine-publisher"
+        elif mutation == "extra-output":
+            entries.append({**entry, "package": "busybox-extras"})
+        elif mutation == "legacy-hash":
+            entry.update(sha256="a" * 64, bytes=123, url="https://example.invalid/busybox.apk")
+        elif mutation == "missing-component":
+            del data["components"]["busybox"]
+        elif mutation == "patch-count-float":
+            data["components"]["busybox"]["patches"] = 49.0
+        else:
+            data["components"]["busybox"]["build_dependencies"] = True
+    edit_manifest(service_tree, mutate)
+    with pytest.raises(ValueError):
+        PINS.check_references(service_tree)
+
+
+@pytest.mark.parametrize("recipe_name", ["deploy/service-builds/Dockerfile.postgres",
+    "deploy/service-builds/Dockerfile.clickhouse", "frontend/Dockerfile"])
+@pytest.mark.parametrize("mutation", ["wrong-context", "unbound-hash", "online-compile", "missing-tmpfs",
+    "extra-stage-command", "writable-apks", "wrong-stage", "fresh-helper", "false-provenance"])
+def test_rehashed_busybox_recipe_cannot_change_its_trusted_handoff(service_tree, recipe_name, mutation):
+    path = service_tree / recipe_name
+    recipe = path.read_text()
+    changes = {
+        "wrong-context": ("busybox/.gitattributes", "busybox/unreviewed.txt"),
+        "unbound-hash": (PINS.BUSYBOX_INPUT_FILES["install.sh"], "0" * 64),
+        "online-compile": ("--network=none", "--network=default"),
+        "missing-tmpfs": ("--mount=type=tmpfs,target=/root/.abuild", ""),
+        "extra-stage-command": ("sh /busybox-helper/build.sh build /out",
+                                "sh /busybox-helper/build.sh build /out\nRUN true"),
+        "writable-apks": ("target=/busybox,ro", "target=/busybox,rw"),
+        "wrong-stage": ("from=busybox,source=/out", "from=build,source=/out"),
+        "fresh-helper": ("from=busybox,source=/busybox-helper", "source=frontend/maintenance/busybox"),
+        "false-provenance": ("arm64=project-rebuild", "arm64=alpine-publisher"),
+    }
+    before, after = changes[mutation]
+    assert before in recipe
+    path.write_text(recipe.replace(before, after))
+    edit_manifest(service_tree, lambda data: data["files"].update(
+        {recipe_name: hashlib.sha256(path.read_bytes()).hexdigest()}))
+    with pytest.raises(ValueError):
+        PINS.check_references(service_tree)

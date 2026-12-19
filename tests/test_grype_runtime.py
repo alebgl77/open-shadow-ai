@@ -69,8 +69,8 @@ def configuration(cache, platform="linux/amd64"):
 
 
 def status(cache):
-    return {"schemaVersion": "v6.1.10", "from": "https://grype.anchore.io/databases/v6/"
-            "vulnerability-db_v6.1.10_2026-10-07T00:00:00Z.tar.zst?checksum=sha256%3A" + "a" * 64,
+    return {"schemaVersion": "v6.1.11", "from": "https://grype.anchore.io/databases/v6/"
+            "vulnerability-db_v6.1.11_2026-10-07T00:00:00Z.tar.zst?checksum=sha256%3A" + "a" * 64,
             "built": (datetime.now(UTC) - timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
             "path": str(cache / "6" / "vulnerability.db"), "valid": True}
 
@@ -110,7 +110,7 @@ def synthetic(tmp_path, monkeypatch):
             value = state.status or status(cache)
             (database / "vulnerability.db").write_bytes(b"synthetic DB\r\n\x1a")
             (database / "import.json").write_bytes(runtime.canonical({"source": value["from"],
-                "digest": "xxh64:" + "a" * 16, "client_version": "v6.1.10"}))
+                "digest": "xxh64:" + "a" * 16, "client_version": "v6.1.11"}))
             (database / "last_update_check").write_text(datetime.now(UTC).isoformat())
             if state.update_mutate:
                 state.update_mutate(database)
@@ -451,14 +451,15 @@ def test_other_tree_files_keep_two_gib_cap(synthetic, monkeypatch, relative):
 
 
 @pytest.mark.parametrize("sqlite_bytes,asset_bytes,error", [
-    (runtime.MAX_WORKSPACE, 0, None),
-    (runtime.MAX_WORKSPACE + 1, 0, "filesystem"),
-    (3 * 1024 * runtime.CHUNK, 1024 * runtime.CHUNK, None),
-    (3 * 1024 * runtime.CHUNK, 1024 * runtime.CHUNK + 1, "byte_budget"),
+    (runtime.MAX_SQLITE_DB_FILE, 0, None),
+    (runtime.MAX_SQLITE_DB_FILE + 1, 0, "filesystem"),
+    (runtime.MAX_WORKSPACE - runtime.MAX_DB_FILE, runtime.MAX_DB_FILE, None),
+    (runtime.MAX_WORKSPACE - runtime.MAX_DB_FILE + 1, runtime.MAX_DB_FILE, "byte_budget"),
 ])
 def test_sqlite_tree_cap_preserves_exact_per_file_and_aggregate_bounds(
         synthetic, monkeypatch, sqlite_bytes, asset_bytes, error):
-    assert runtime.MAX_SQLITE_DB_FILE == runtime.MAX_WORKSPACE == 4 * 1024 * runtime.CHUNK
+    assert runtime.MAX_SQLITE_DB_FILE == 5 * 1024 * runtime.CHUNK
+    assert runtime.MAX_WORKSPACE == 6 * 1024 * runtime.CHUNK
     assert runtime.MAX_DB_FILE == 2 * 1024 * runtime.CHUNK
     with runtime.prepared_grype(**synthetic.args) as handle:
         # Report sizes only: no multi-GiB files or allocations are created.
@@ -497,13 +498,13 @@ def test_sqlite_update_adoption_and_file_guard_use_same_cap_without_new_commands
         result = previous_run(command, **kwargs)
         if "update" in command:
             path = kwargs["cwd"] / "database" / "6" / "vulnerability.db"
-            with reported_tree_stats(monkeypatch, {path: {"st_size": 3 * 1024 * runtime.CHUNK}}):
+            with reported_tree_stats(monkeypatch, {path: {"st_size": 4326338560}}):
                 kwargs["monitor"]()
         return result
 
     def adopting(handle):
         path = handle.cache / "6" / "vulnerability.db"
-        with reported_tree_stats(monkeypatch, {path: {"st_size": 3 * 1024 * runtime.CHUNK}}):
+        with reported_tree_stats(monkeypatch, {path: {"st_size": 4326338560}}):
             previous_adopt(handle)
 
     monkeypatch.setattr(runtime, "run", running)
@@ -524,7 +525,7 @@ def test_sqlite_update_adoption_and_file_guard_use_same_cap_without_new_commands
     assert not list(synthetic.scratch.iterdir())
 
 
-@pytest.mark.parametrize("name,size", [("vulnerability.db", runtime.MAX_WORKSPACE + 1),
+@pytest.mark.parametrize("name,size", [("vulnerability.db", runtime.MAX_SQLITE_DB_FILE + 1),
                                       ("import.json", 3 * 1024 * runtime.CHUNK),
                                       ("last_update_check", 3 * 1024 * runtime.CHUNK)])
 def test_sqlite_adoption_refuses_oversize_without_adopting_or_deleting_unknown(synthetic, monkeypatch, name, size):
@@ -593,9 +594,9 @@ def test_manifest_exact_pins_refuse_adversarial_input(mutation):
 
 def test_official_asset_literal_pins_and_native_platform():
     assert runtime.PINS["linux/amd64"] == (
-        "0a9ee97ef5ae2ee953b0a80098105052e846cdbe319a57d808b519c33cd1343d", 32270829)
+        "eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe", 33110825)
     assert runtime.PINS["linux/arm64"] == (
-        "29f47391dc283aa79fcc38e65224cd61f64dec0ecfd0db7074128ebf8ff23514", 29446856)
+        "aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145", 30097764)
     if sys.platform != "linux":
         with pytest.raises(runtime.GrypeRuntimeError, match="platform"):
             runtime.native_platform()
@@ -741,7 +742,7 @@ def test_official_v6_pair_preserves_raw_status_import_and_command_trace(syntheti
         assert handle.status_bytes == runtime.canonical(observed)
         imported = handle.db_guards["import.json"].read_json()
         assert imported == {"source": observed["from"], "digest": "xxh64:" + "a" * 16,
-                            "client_version": "v6.1.10"}
+                            "client_version": "v6.1.11"}
         assert handle.db_guards["import.json"].sha256 == hashlib.sha256(
             runtime.canonical(imported)).hexdigest()
         operations = ["download" if command[0] == sys.executable else
@@ -751,8 +752,9 @@ def test_official_v6_pair_preserves_raw_status_import_and_command_trace(syntheti
     assert not list(synthetic.scratch.iterdir())
 
 
-@pytest.mark.parametrize("value", ["6.1.10", "v5.1.10", "v7.1.10", "v6.1", "v6.1.10.0",
-                                  "v6.1.1000", " v6.1.10", "v6.1.10\n", True, 6, 6.1, None, {}, []])
+@pytest.mark.parametrize("value", ["6.1.11", "v5.1.11", "v7.1.11", "v6.1", "v6.1.11.0",
+                                  "v6.1.1100", " v6.1.11", "v6.1.11\n", "v6.1.10", "v6.1.12",
+                                  "v6.2.0", "v6.0.0", True, 6, 6.1, None, {}, []])
 def test_official_schema_representation_refuses_aliases_without_normalization(tmp_path, value):
     cache = tmp_path / "database"
     observed = status(cache)
@@ -819,7 +821,7 @@ def test_effective_configuration_filters_refused(tmp_path, key, value):
 
 @pytest.mark.parametrize("enabled", [False, True])
 def test_pinned_producer_kernel_header_suppression_branch_keeps_empty_ignore_required(tmp_path, enabled):
-    # Grype 6f8d854 cmd/grype/cli/commands/root.go:114-118,146-147;
+    # Grype f28c648 cmd/grype/cli/commands/root.go;
     # these are producer rules, not permission to accept ignored findings.
     rules = [{"vulnerability": "", "include-aliases": False, "reason": "", "namespace": "",
               "fix-state": "", "package": {"name": name, "version": "", "language": "", "type": kind,
@@ -1111,7 +1113,8 @@ def test_extra_database_file_refuses_and_preserves_unknown(synthetic):
 @pytest.mark.parametrize("field,value", [("digest", "sha256:wrong"), ("source", "https://evil.invalid"),
                                       ("client_version", "6.1.10"), ("client_version", "v6.0.0"),
                                       ("client_version", "v5.1.10"), ("client_version", "v7.1.10"),
-                                      ("client_version", "v6.1.10\n"), ("client_version", True),
+                                      ("client_version", "v6.1.10"), ("client_version", "v6.1.12"),
+                                      ("client_version", "v6.1.11\n"), ("client_version", True),
                                       ("client_version", 6), ("client_version", None)])
 def test_import_metadata_integrity_contract_is_not_invented_or_ignored(synthetic, field, value):
     def mutate(database):
@@ -2465,12 +2468,16 @@ def test_live_tree_entry_cap_also_counts_queued_directories_and_missing_children
 
 
 @pytest.mark.parametrize("transient", [False, True])
-@pytest.mark.parametrize("sqlite,other,error", [(runtime.MAX_WORKSPACE, 0, None),
-                                              (runtime.MAX_WORKSPACE + 1, 0, "filesystem"),
-                                              (runtime.MAX_WORKSPACE // 2, runtime.MAX_DB_FILE, None),
-                                              (runtime.MAX_WORKSPACE // 2, runtime.MAX_DB_FILE + 1, "filesystem"),
-                                              (runtime.MAX_WORKSPACE // 2 + 1, runtime.MAX_DB_FILE, "byte_budget")])
-def test_live_tree_exact_byte_caps_remain_authoritative(live_tree, monkeypatch, transient, sqlite, other, error):
+@pytest.mark.parametrize("phase", [None, "update", "status"])
+@pytest.mark.parametrize("sqlite,other,error", [(runtime.MAX_SQLITE_DB_FILE, 0, None),
+                                              (runtime.MAX_SQLITE_DB_FILE + 1, 0, "filesystem"),
+                                              (runtime.MAX_WORKSPACE - runtime.MAX_DB_FILE, runtime.MAX_DB_FILE, None),
+                                              (runtime.MAX_WORKSPACE - runtime.MAX_DB_FILE,
+                                               runtime.MAX_DB_FILE + 1, "filesystem"),
+                                              (runtime.MAX_WORKSPACE - runtime.MAX_DB_FILE + 1,
+                                               runtime.MAX_DB_FILE, "byte_budget")])
+def test_live_tree_exact_byte_caps_remain_authoritative(live_tree, monkeypatch, transient, phase, sqlite, other, error):
+    live_tree.prepare_phase = phase
     (live_tree.path / "vulnerability.db").touch()
     (live_tree.path / "download").touch()
     original = runtime.Directory.entry
@@ -2486,6 +2493,27 @@ def test_live_tree_exact_byte_caps_remain_authoritative(live_tree, monkeypatch, 
     else:
         with pytest.raises(runtime.GrypeRuntimeError, match=error):
             live_tree.budget_tree(transient=transient)
+
+
+@pytest.mark.parametrize("transient", [False, True])
+@pytest.mark.parametrize("phase", [None, "update", "adopt_database", "status"])
+def test_measured_hydrated_database_fits_one_steady_policy(live_tree, monkeypatch, transient, phase):
+    # Metadata from the verified official v6.1.11 hydration, without allocation.
+    sizes = {"vulnerability.db": 4326338560, "grype": 96448672,
+             "asset.tar.gz": 33110825, "grype.json": 524}
+    for name in sizes:
+        (live_tree.path / name).touch()
+    live_tree.prepare_phase = phase
+    original = runtime.Directory.entry
+
+    def observing(directory, name, **kwargs):
+        value = original(directory, name, **kwargs)
+        return SimpleNamespace(st_mode=value.st_mode, st_nlink=value.st_nlink, st_size=sizes[name])
+
+    monkeypatch.setattr(runtime.Directory, "entry", observing)
+    live_tree.budget_tree(transient=transient)
+    assert runtime.MAX_WORKSPACE == 6 * 1024 * runtime.CHUNK
+    assert runtime.MAX_SQLITE_DB_FILE == 5 * 1024 * runtime.CHUNK
 
 
 @pytest.mark.skipif(not runtime.ANCHORED, reason="Requires directory-relative file descriptors")
@@ -2573,8 +2601,8 @@ def test_live_tree_post_reap_scan_catches_aggregate_growth_hidden_from_live_obse
             return None
         assert kwargs == {}
         return SimpleNamespace(st_mode=value.st_mode, st_nlink=value.st_nlink,
-                               st_size=3 * 1024 * runtime.CHUNK if name == "vulnerability.db"
-                               else 1024 * runtime.CHUNK + 1)
+                               st_size=runtime.MAX_WORKSPACE - runtime.MAX_DB_FILE + 1 if name == "vulnerability.db"
+                               else runtime.MAX_DB_FILE)
 
     monkeypatch.setattr(runtime.Directory, "entry", observing)
     live_tree.budget_tree(transient=True)

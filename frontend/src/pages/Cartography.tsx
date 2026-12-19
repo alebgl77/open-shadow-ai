@@ -9,6 +9,7 @@ import { NETWORK_NOTICE, NETWORK_PROTOCOLS, getNetworkEvent, getNetworkEvents, n
 import { buildGraph, neighbors, type Graph, type GraphNode, type Selection } from '@/components/cartography/model'
 import { loadCatalog, loadCatalogItem, loadInventory, loadRelations } from '@/components/cartography/data'
 import Radars from '@/components/cartography/Radars'
+import EvidenceMap from '@/components/cartography/EvidenceMap'
 import Scene from '@/components/cartography/Scene'
 import { buildRadars, relationKey, type RadarSelection } from '@/components/cartography/radar'
 import ErrorAlert from '@/components/ui/ErrorAlert'
@@ -26,7 +27,16 @@ export default function Cartography() {
   const { tr } = useI18n()
   if (!isAuthenticated || (user?.role !== 'admin' && user?.role !== 'analyst')) return <div role="alert" className="stat-card flex items-start gap-3"><Shield size={20}/><p>{tr('Network access requires an analyst or administrator role.')}</p></div>
   if (cartographyDeniedSession === session) return <section role="alert" className="stat-card"><Shield className="text-amber-300 mb-3"/><h1 className="page-heading">{tr('Cartography access denied')}</h1><p className="page-description">{tr('Your permissions changed. Cartography data has been cleared. Sign in again to continue.')}</p></section>
-  return <CartographyWorkspace key={`${mode}:${session}:${user.role}`} scope={[mode, session, user.role]} />
+  return <CartographyViews key={`${mode}:${session}:${user.role}`} scope={[mode, session, user.role]} />
+}
+
+function CartographyViews({ scope }: { scope: readonly [string, number, string] }) {
+  const { tr } = useI18n()
+  const [view, setView] = useState<'all' | 'network'>('all')
+  return <div className="space-y-5"><div className="flex flex-wrap gap-2" role="group" aria-label={tr('Evidence views')}>
+    <button className={view === 'all' ? 'primary-button' : 'secondary-button'} aria-pressed={view === 'all'} onClick={() => setView('all')}>{tr('All sources')}</button>
+    <button className={view === 'network' ? 'primary-button' : 'secondary-button'} aria-pressed={view === 'network'} onClick={() => setView('network')}>{tr('Network and installations')}</button>
+  </div>{view === 'all' ? <EvidenceMap scope={scope}/> : <CartographyWorkspace scope={scope}/>}</div>
 }
 
 function CartographyWorkspace({ scope }: { scope: readonly [string, number, string] }) {

@@ -374,7 +374,7 @@ def test_rehashed_numeric_graph_alias_still_refuses_source_replay(evidence, comp
         graph = documents["provenance"]["statement"]["predicate"]["buildDefinition"]["internalParameters"][
             "buildConfig"]["llbDefinition"]
         if component == "clickhouse":
-            graph[3]["op"]["Op"]["exec"]["mounts"][1]["readonly"] = 1
+            graph[-2]["op"]["Op"]["exec"]["mounts"][1]["readonly"] = 1
         else:
             graph[2]["op"]["Op"]["file"]["actions"][0]["input"] = False
         metadata["complement"]["components"][0]["source_proof"]["build_graph_sha256"] = hashlib.sha256(

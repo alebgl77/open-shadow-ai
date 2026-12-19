@@ -76,6 +76,20 @@ def documents(fixture, source):
             "sbom": {"blob": fixture["capture"]["spdx_statement_blob"]}}
 
 
+def project_current_graph(predicate, graph, service):
+    """SYNTHETIC current recipe model only; never rewrite a preserved native capture on disk."""
+    config = predicate["buildDefinition"]["internalParameters"]["buildConfig"]
+    previous_rootfs = config["llbDefinition"][-2]["id"] + ":0"
+    current_rootfs = graph[-2]["id"] + ":0"
+    metadata = predicate["runDetails"]["metadata"]["buildkit_metadata"]
+    if current_rootfs != previous_rootfs:
+        metadata["layers"][current_rootfs] = copy.deepcopy(metadata["layers"][previous_rootfs])
+    config["llbDefinition"] = graph
+    config["digestMapping"] = {
+        "sha256:" + hashlib.sha256(f"SYNTHETIC-current-{service}-{node['id']}".encode()).hexdigest(): node["id"]
+        for node in graph}
+
+
 def configuration(cache="/tmp/grype-" + "a" * 32 + "/database"):
     runtime = load("grype_runtime")
     result = copy.deepcopy(runtime.TEMPLATE)
@@ -126,7 +140,7 @@ def runtime_receipt(root, now=None):
             "manifest_sha256": fingerprints["requirements/component-scanner.json"],
             "config_template_sha256": fingerprints["requirements/grype.yaml"],
             "config_sha256": hashlib.sha256(runtime.canonical(rendered)).hexdigest(), "configuration": config,
-            "database": {"status": {"valid": True, "schemaVersion": "v6.1.10",
+            "database": {"status": {"valid": True, "schemaVersion": "v6.1.11",
                 "from": "https://grype.anchore.io/databases/v6/db.tar.zst?checksum=sha256%3A" + "a" * 64,
                 "path": config["db"]["cache-dir"] + "/6/vulnerability.db",
                 "built": (now - timedelta(hours=1)).isoformat()}, "fetched_at": now.isoformat(),
@@ -142,7 +156,7 @@ def query_report(query, receipt, *, advisory=None, severity="Medium", fixed=Fals
     else:
         cpe = query.split(":")
         artifact.update({"name": cpe[4], "version": cpe[5], "cpes": [query]})
-    return {"descriptor": {"name": "grype", "version": "0.120.1", "configuration": receipt["configuration"],
+    return {"descriptor": {"name": "grype", "version": "0.124.0", "configuration": receipt["configuration"],
                            "db": {"status": receipt["database"]["status"], "providers": {"public-model": {}}}},
             "source": {"type": "purl" if query.startswith("pkg:") else "cpe", "target": query},
             "matches": [{"artifact": artifact, "vulnerability": {"id": advisory, "severity": severity,
