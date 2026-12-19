@@ -69,11 +69,11 @@ BUSYBOX = {release: dict.fromkeys(("busybox", "busybox-binsh", "ssl_client"), ve
 BUSYBOX_INPUT_FILES = {
     ".gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
     "archive-paths.txt": "22636e3f39a71532673330e74562f8b8eec6c990b9d55b9684418d0bcfbaf43d",
-    "build.sh": "ea27525d92b9f9394fe805ce064183550d4398bd8b4ce17f38dd68d6c6380112",
+    "build.sh": "bff1a779c16ddf8c8709b294400a11264f27368e80bb165ce74aaaa20d0c2247",
     "inputs.lock": "c223dcd567f440db5191ed56f3f9d8bbd518400a87083cad145e309aec3d6f05",
     "install.sh": "26606ffc0a3c4ebde39aa2fef2bafcb899fe297c8e0f8d232cb5939a6c7cd6b2",
     "package-paths.txt": "b7a3a284b1d059daeff498a0ad48ffeda3bf3454ad5288662718aa7782d67bee",
-    "README.md": "e84ebc0bbb7fbc887ec860460256267e8496d819399d56d324f9bb3f0506d4fd",
+    "README.md": "92fb07ed077960a05d72184912c962d5adcc64043b5b551a1d74125fe5318d94",
     "sources.sha256": "2efe1753f2856e427cdf2e15a6035ceade8a4cbe7206d62088ecaf9f9f00ff24",
 }
 BUSYBOX_DIRECTORIES = ("requirements/service-builds/busybox", "frontend/maintenance/busybox")

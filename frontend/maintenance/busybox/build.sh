@@ -212,7 +212,10 @@ run_abuild_phases() {
   # The actual watched helper owns these interruptible waits and both direct children.
   set -eu
   set -o pipefail
-  local oldcwd=$PWD
+  local oldcwd=$PWD indexkeys=${2-/out/keys}
+  # abuild expands its official APK hook as words: permit only a safe absolute path.
+  case "$indexkeys" in /*) ;; *) return 2 ;; esac
+  case "$indexkeys" in /|*/|*//*|*/./*|*/../*|*/.|*/..|*[!A-Za-z0-9_./-]*) return 2 ;; esac
   cd "$1"
   local fixture=$work/check-fixture port attempt observed_count fixture_status
   busybox_supervisor=$work/abuild-supervisor.pl
@@ -269,7 +272,9 @@ run_abuild_phases() {
   test ! -L "$fixture/count"
   observed_count=$(cat "$fixture/count")
   test "$observed_count" = 4
-  run_supervised_command standard - abuild -F -d rootpkg index clean
+  run_supervised_command standard - abuild -F -d rootpkg
+  run_supervised_command standard - env APK="apk --keys-dir $indexkeys" abuild -F -d index
+  run_supervised_command standard - abuild -F -d clean
   cd "$oldcwd"
   trap - EXIT HUP INT TERM
 }
@@ -321,7 +326,7 @@ else
   export PACKAGER_PRIVKEY=/root/.abuild/shadai-busybox-ephemeral.rsa
   export PACKAGER='Open Shadow AI project rebuild'
   export REPODEST="$work/packages" SRCDEST="$work/distfiles" JOBS=2 MAKEFLAGS=-j2 SOURCE_DATE_EPOCH=1797524148
-  run_abuild_phases "$work/aports/main/busybox"
+  run_abuild_phases "$work/aports/main/busybox" "$output/keys"
   for package in busybox busybox-binsh ssl_client; do
     cp "$work/packages/main/aarch64/$package-1.37.0-r35.apk" "$output/$package.apk"
   done

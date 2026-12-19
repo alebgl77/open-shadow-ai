@@ -53,6 +53,13 @@ Group teardown precedes reaping the leader, preserving its wait identity, and
 uses immediate TERM-to-KILL escalation without a fresh per-phase time budget.
 Success and ordinary command failure also terminate any remaining owned group
 members. Check environment changes remain confined to the command child.
+Packaging, index creation and cleaning are separate supervised standard phases.
+Only the index command uses abuild's official APK environment hook with
+`apk --keys-dir /out/keys`, trusting the generated public key for these locally
+signed packages. The directory is public-only; it is never installed into the
+builder or final image's global trust store. All other phases retain their
+original APK environment. Alternate output paths must be absolute with simple
+ASCII path components, without whitespace, glob characters or dot traversal.
 
 There is one explicit project test portability adaptation after standard prepare:
 the 1133-byte date-timezone test must have SHA256
