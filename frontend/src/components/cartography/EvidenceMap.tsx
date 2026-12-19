@@ -23,6 +23,8 @@ export default function EvidenceMap({ scope }: { scope: Scope }) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<Selected | null>(null)
+  const [live, setLive] = useState(true)
+  const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
   const mounted = useRef(true)
   const denied = useRef(false)
   const prefix = useMemo(() => ['evidence-map', ...scope], [scope[0], scope[1], scope[2]])
@@ -44,7 +46,12 @@ export default function EvidenceMap({ scope }: { scope: Scope }) {
     mounted.current = true
     return () => { mounted.current = false; void cache.cancelQueries({ queryKey: prefix }); cache.removeQueries({ queryKey: prefix }) }
   }, [cache, prefix])
-  const query = useQuery({ queryKey: [...prefix, 'relations', filters], queryFn: ({ signal }) => guard(() => getEvidenceRelations(filters, signal)), retry: false })
+  useEffect(() => {
+    const visibility = () => setVisible(document.visibilityState !== 'hidden')
+    document.addEventListener('visibilitychange', visibility)
+    return () => document.removeEventListener('visibilitychange', visibility)
+  }, [])
+  const query = useQuery({ queryKey: [...prefix, 'relations', filters], queryFn: ({ signal }) => guard(() => getEvidenceRelations(filters, signal)), retry: false, staleTime: live ? 0 : Infinity, refetchInterval: live && visible ? 30000 : false, refetchIntervalInBackground: false, refetchOnWindowFocus: false, refetchOnReconnect: false })
   const catalog = useQuery({ queryKey: [...prefix, 'catalog'], queryFn: ({ signal }) => guard(() => loadCatalog(signal)), retry: false })
   const names = new Map(catalog.isSuccess ? catalog.data.items.map(item => [item.catalog_item_id, item.canonical_name]) : [])
   const data = query.isError ? undefined : query.data
@@ -52,9 +59,20 @@ export default function EvidenceMap({ scope }: { scope: Scope }) {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const currentPage = Math.min(page, pages)
   const currentRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-  // A refresh replaces the evidence snapshot. Never display a detail anchored to a previous payload.
-  const active = selected && selected.snapshot === data && !query.isFetching && !query.isError ? selected : null
-  const change = (next: EvidenceQuery) => { setSelected(null); setPage(1); setFilters(next) }
+  // Cache handoff keeps the selected event-time window, even if its payload identity changes.
+  const active = selected && selected.snapshot.hours === data?.hours && selected.snapshot.window_end === data.window_end && !query.isError ? selected : null
+  const change = (next: EvidenceQuery) => { setSelected(null); setPage(1); setFilters({ ...next, end: live ? undefined : next.end }) }
+  const pin = (snapshot: EvidenceRelations) => {
+    const next = { ...filters, hours: snapshot.hours, end: snapshot.window_end }
+    void cache.cancelQueries({ queryKey: [...prefix, 'relations', filters], exact: true })
+    cache.setQueryData([...prefix, 'relations', next], snapshot)
+    setLive(false)
+    setFilters(next)
+  }
+  const toggleLive = () => {
+    if (live) { if (data) pin(data) }
+    else { setSelected(null); setLive(true); setFilters({ ...filters, end: undefined }) }
+  }
   const close = () => {
     const trigger = active?.trigger
     setSelected(null)
@@ -63,16 +81,17 @@ export default function EvidenceMap({ scope }: { scope: Scope }) {
   return <section className="cartography space-y-5" aria-label={tr('All-source evidence map')}>
     <header className="flex flex-wrap justify-between items-start gap-4">
       <div><p className="eyebrow mb-2">{tr('Evidence topology')}</p><h1 className="page-heading">{tr('AI cartography')}</h1><p className="page-description">{tr('Connect collection sources, observed services and reported models. Inspect the evidence behind every relationship.')}</p></div>
-      <button className="secondary-button" disabled={query.isFetching} onClick={() => { setSelected(null); if (filters.end) setFilters({ ...filters, end: undefined }); else void query.refetch(); void catalog.refetch() }}><RefreshCw size={15}/>{tr('Refresh evidence')}</button>
+      <div className="flex flex-wrap gap-2"><button className="secondary-button" aria-pressed={live} disabled={live && !data} onClick={toggleLive}>{tr(live ? 'Pause live updates' : 'Resume live updates')}</button><button className="secondary-button" disabled={query.isFetching} onClick={() => { setSelected(null); void query.refetch(); void catalog.refetch() }}><RefreshCw size={15}/>{tr('Refresh evidence')}</button></div>
     </header>
     {scope[0] === 'demo' && <p className="cart-note" role="status">{tr('Synthetic evidence across nine source types. No enterprise data is connected.')}</p>}
     <div className="cart-toolbar">
       <label>{tr('Observation window')}<select className="field" value={filters.hours} onChange={event => change({ ...filters, hours: Number(event.target.value) })}>{[24, 168].map(value => <option key={value} value={value}>{tr('Last {hours} hours', { hours: formatNumber(value) })}</option>)}</select></label>
       <label>{tr('Collection source')}<select className="field" value={filters.source_type || ''} onChange={event => change({ ...filters, source_type: event.target.value as EvidenceQuery['source_type'] || undefined })}><option value="">{tr('All source types')}</option>{EVIDENCE_SOURCES.map(value => <option key={value} value={value}>{enumLabel(value)}</option>)}</select></label>
       <label>{tr('Evidence level')}<select className="field" value={filters.evidence_type || ''} onChange={event => change({ ...filters, evidence_type: event.target.value as EvidenceQuery['evidence_type'] || undefined })}><option value="">{tr('All evidence levels')}</option>{EVIDENCE_KINDS.map(value => <option key={value} value={value}>{tr(kindLabels[value])}</option>)}</select></label>
-      <form className="cart-search" onSubmit={event => { event.preventDefault(); change({ ...filters, search: search.trim() || undefined, end: data?.window_end || filters.end }) }}><label>{tr('Search sources, services and models')}<span><Search size={15}/><input className="field" type="search" maxLength={128} value={search} onChange={event => setSearch(event.target.value)}/></span></label><button className="secondary-button mt-2" type="submit">{tr('Search retained evidence')}</button></form>
+      <form className="cart-search" onSubmit={event => { event.preventDefault(); change({ ...filters, search: search.trim() || undefined }) }}><label>{tr('Search sources, services and models')}<span><Search size={15}/><input className="field" type="search" maxLength={128} value={search} onChange={event => setSearch(event.target.value)}/></span></label><button className="secondary-button mt-2" type="submit">{tr('Search retained evidence')}</button></form>
     </div>
     {query.isError ? <div role="alert"><ErrorAlert message={tr('Cross-source evidence is unavailable. Retry after checking source and store health.')} onRetry={() => query.refetch()}/></div> : query.isPending ? <p role="status">{tr('Loading cartography…')}</p> : data && <>
+      <p className="cart-note" role="status">{tr(live ? 'Live updates every 30 seconds' : 'Live updates paused')}{' · '}{tr('Checked through (UTC)')} <time dateTime={data.window_end}>{formatDate(data.window_end, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' })}</time></p>
       <p className="text-xs text-slate-400">{tr('Event-time window (UTC)')} <time dateTime={data.window_start}>{formatDate(data.window_start, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })}</time> → <time dateTime={data.window_end}>{formatDate(data.window_end, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })}</time></p>
       <div className="cart-summary" aria-label={tr('Cartography coverage')}><span><strong>{formatNumber(data.total_events)}</strong>{tr('Retained events in selected window')}</span><span><strong>{formatNumber(data.represented_relations)} / {formatNumber(data.total_relations)}</strong>{tr('Loaded / full relationships')}</span><span><strong>{formatNumber(data.represented_events)} / {formatNumber(data.total_events)}</strong>{tr('Represented / full events')}</span></div>
       <p className="cart-note">{tr('Presence, observations and reported usage are different evidence levels. Event counts are not verified AI request counts.')}</p>
@@ -90,7 +109,7 @@ export default function EvidenceMap({ scope }: { scope: Scope }) {
               <ArrowRight className="evidence-arrow" size={18} aria-hidden="true"/>
               <div><p className="eyebrow">{tr('Reported model')}</p><strong>{row.model || tr('Not reported')}</strong><span>{tr('Provenance')} · {enumLabel(row.model_provenance)}</span></div>
             </div>
-            <div className="evidence-footer"><span>{tr('Last event')} · {formatDate(row.last_seen)}</span><button className="secondary-button" onClick={event => setSelected({ row, snapshot: data, trigger: event.currentTarget })}>{tr('Inspect relationship')}</button></div>
+            <div className="evidence-footer"><span>{tr('Last event')} · {formatDate(row.last_seen)}</span><button className="secondary-button" onClick={event => { pin(data); setSelected({ row, snapshot: data, trigger: event.currentTarget }) }}>{tr('Inspect relationship')}</button></div>
           </li>)}
         </ol>
         <nav className="flex items-center justify-between gap-3" aria-label={tr('Relationship pages')}><button className="secondary-button" disabled={currentPage === 1} onClick={() => { setPage(currentPage - 1); setSelected(null) }}><ChevronLeft size={14}/>{tr('Previous')}</button><span className="text-xs">{tr('Page {page} of {pages}', { page: formatNumber(currentPage), pages: formatNumber(pages) })}</span><button className="secondary-button" disabled={currentPage === pages} onClick={() => { setPage(currentPage + 1); setSelected(null) }}>{tr('Next')}<ChevronRight size={14}/></button></nav>

@@ -274,6 +274,7 @@ async def get_agent_config(principal: CollectorPrincipal = Depends(authenticate_
     """Return agent configuration."""
     return {
         "collector_id": None if principal.legacy else principal.collector_id,
+        "tenant_id": get_config().tenant_id,
         "legacy": principal.legacy,
         "allowed_source_types": sorted(principal.allowed_source_types),
         "ingestion_max_age_days": get_config().retention.ingestion_max_age_days,

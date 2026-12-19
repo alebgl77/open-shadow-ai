@@ -17,11 +17,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from shadai.api.ingestion import SOURCE_TYPES
-from shadai.config import load_config, validate_security
+from shadai.config import CatalogSettings, get_config, load_config, validate_security
 from shadai.database import init_clickhouse
 from shadai.engine.catalog_loader import load_database_catalog
+from shadai.engine.declared_applications import configured_catalog_matcher
 from shadai.engine.extension_inventory import record_inventory
-from shadai.engine.matcher import AMBIGUOUS_MATCH_FIELD, CatalogMatcher
+from shadai.engine.matcher import AMBIGUOUS_MATCH_FIELD
 from shadai.models.receipts import IngestReceiptORM
 from shadai.utils.queue_admission import admit_records
 from shadai.utils.queueing import prepare_queued_event, queue_fields
@@ -33,11 +34,11 @@ GROUP_NAME = "ingest_group"
 STREAMS = [f"events:{source}" for source in SOURCE_TYPES]
 
 
-async def load_ready_matcher(session):
+async def load_ready_matcher(session, *, settings: CatalogSettings | None = None):
     index = await load_database_catalog(session)
     if not index.items:
         raise RuntimeError("No active catalog entries; sync/enable the catalog before starting ingestion")
-    return CatalogMatcher(index)
+    return configured_catalog_matcher(index, settings if settings is not None else get_config().catalog)
 
 
 class EventProcessor:
@@ -111,7 +112,7 @@ async def run_ingest_worker(worker_id=None):
             await consumer.initialize()
             heartbeat = asyncio.create_task(consumer.operations.heartbeat())
             async with sessions() as session:
-                matcher = await load_ready_matcher(session)
+                matcher = await load_ready_matcher(session, settings=config.catalog)
             processor = EventProcessor(redis, ch, sessions, matcher, settings=config.redis_queue)
             probe.mark_initialized()
             last_reload = time.monotonic()
@@ -119,7 +120,7 @@ async def run_ingest_worker(worker_id=None):
                 try:
                     if time.monotonic() - last_reload >= config.catalog.reload_interval_seconds:
                         async with sessions() as session:
-                            processor.matcher = await load_ready_matcher(session)
+                            processor.matcher = await load_ready_matcher(session, settings=config.catalog)
                         last_reload = time.monotonic()
                     completed = True
                     for stream, messages in await consumer.read():

@@ -263,11 +263,14 @@ def read_otlp(path: str) -> dict:
         raise OTLPImportError("invalid_input_file") from None
 
 
-def encode_batches(events: list[CanonicalEvent]) -> list[bytes]:
+def encode_batches(events: list[CanonicalEvent], *, site_id: str | None = None) -> list[bytes]:
     batches, current = [], []
     size = len(b'{"events":[]}')
     for event in events:
-        encoded = json.dumps(metadata(event), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        value = metadata(event)
+        if site_id is not None:
+            value["site_id"] = site_id
+        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(encoded) + len(b'{"events":[]}') > MAX_BATCH_BYTES:
             raise OTLPImportError("event_size_exceeded")
         if current and (len(current) == MAX_BATCH_EVENTS or size + len(encoded) + 1 > MAX_BATCH_BYTES):

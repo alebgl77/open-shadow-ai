@@ -13,6 +13,7 @@ from shadai.config import get_config
 from shadai.database import get_redis, postgres_session_factory
 from shadai.engine.catalog_cache import CatalogCache
 from shadai.engine.catalog_loader import load_database_catalog
+from shadai.engine.declared_applications import CONFIGURATION_ERROR, DeclaredApplicationsConfigurationError
 from shadai.engine.matcher import AMBIGUOUS_MATCH_FIELD, CatalogMatcher
 from shadai.models.event import CanonicalEvent
 
@@ -111,8 +112,13 @@ async def ingest_events(
             )
             event.event_id = uuid5(NAMESPACE_URL, identity)
     matcher = None
-    if any(has_transient_signals(event) for event in batch.events):
-        matcher = await boundary_catalog.get(load_boundary_catalog)
+    if get_config().catalog.declared_applications_path is not None or any(
+        has_transient_signals(event) for event in batch.events
+    ):
+        try:
+            matcher = await boundary_catalog.get(load_boundary_catalog)
+        except DeclaredApplicationsConfigurationError:
+            raise HTTPException(status_code=503, detail=CONFIGURATION_ERROR) from None
     try:
         events = [prepare_event(event, matcher=matcher) for event in batch.events]
     except ValueError as exc:

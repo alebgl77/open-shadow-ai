@@ -1,0 +1,27 @@
+# Deliberately excluded from kustomization. Public trusted TLS is required for Cloud NSS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: continuous-zscaler
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "2m"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/enable-access-log: "false"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [zscaler-logs.example.test]
+      secretName: continuous-zscaler-edge-tls
+  rules:
+    - host: zscaler-logs.example.test
+      http:
+        paths:
+          - path: /api/v1/casb/zscaler/web
+            pathType: Exact
+            backend:
+              service:
+                name: continuous-zscaler
+                port: {number: 4318}
