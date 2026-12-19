@@ -2,7 +2,28 @@
 
 [English](cartography.md) | [Français](fr/cartography.md) | [简体中文](zh-CN/cartography.md)
 
-Open Shadow AI's `/cartography` view connects network observations and reported host installations to AI catalog services. It supports investigation of retained evidence; it does not scan hosts or establish actual AI use. This feature requires a source revision that includes the cartography route: record the exact deployed commit rather than relying on the preview version number.
+
+Open Shadow AI opens `/cartography` on **All sources**. The map relates each collection scope (source type, collector and site), its stored catalog association and any source-reported model. It includes received DNS, proxy, endpoint, browser, OAuth, directory, instrumented, CASB and passive network events. The **Network and installations** view retains the 3D/list graph and network radars described below.
+
+![Actual all-source evidence topology, English console with nine synthetic sources and a reported model](assets/usage-cartography.png)
+
+Actual console, synthetic evidence, metadata-only demonstration.
+
+## All-source evidence topology
+
+Choose a 24-hour or 168-hour window, then a source type or evidence level. These filters and the submitted literal search run on the server before its 500-relationship limit. Search covers stored collector, site, application, catalog ID, provider and model labels, including low-volume groups outside the previous returned sample. Presence evidence, observed signals and reported usage are shown separately. Provider/model labels are source declarations. Collector, site and application labels describe collection context and do not establish person or device identity. A missing catalog association stays unattributed, even if a model is supplied.
+
+The summary reports exact full-scope event and relationship totals, returned counts and explicit truncation. Relationships are displayed 12 per page. The full-window source breakdown follows the same server filters and search. Select **Inspect relationship** to read the exact matching events, event UUID, timestamp, declared provenance, domain, parser and stored association fields. Event pages retain the same UTC window and exact tuple, including empty unknown fields. Late arrivals and retries can still change evidence within that event-time window; it is not a transactional ingestion snapshot. Measurements display both reported sums and the number of events supplying each quantity. Unknown values stay unknown; a genuine reported zero is shown as zero. Multiple telemetry layers can describe one operation, so event totals are never presented as verified request totals.
+
+**Refresh evidence** replaces the snapshot and closes old details. A changed filter, session or permission also clears sensitive selection. The interface uses the same analyst/administrator access requirement as the existing network graph. Inventory events shown here cover the selected window; the separate installation inventory keeps its own retention scope. The new API reads are `GET /api/v1/evidence/relations` and `GET /api/v1/evidence/events`; both accept `hours` and an optional fixed `end`, with source/evidence filters and bounded detail pagination. Requests beyond retained history are rejected.
+
+To supply instrumented metadata, use the [OTLP JSON importer](otel.md). Configure an approved exporter to omit message content before exporting. A receiving map cannot fill gaps in unmanaged devices, encrypted/bypassed traffic or uninstrumented applications. The synthetic demo provides nine illustrative source types and declared models; real collectors must be enrolled and qualified on the deployment.
+
+Token quantities in this API use JSON numbers through `9007199254740991`, then canonical decimal strings for larger values. The console formats strings as exact integers with `BigInt`; `null` remains unknown. Clients must preserve the decimal string rather than convert it to a floating-point number. Costs retain the existing numeric USD representation.
+
+## Network and installations reference
+
+The remainder of this guide describes the existing network and installation view. Its screenshot shows that view, selected through **Network and installations**.
 
 ![Actual English cartography interface showing separate source IPs, reported hosts and catalog services with fictitious demo data](assets/cartography-3d.png)
 

@@ -124,10 +124,13 @@ class EventTransport:
     """No redirects, verified TLS, bounded retries, identical request bytes."""
 
     def __init__(self, api_url: str, key: str, *, ca_file: str | None = None,
-                 allow_http_loopback: bool = False, client=None, sleep=time.sleep, retries: int = 3, key_loader=None):
+                 allow_http_loopback: bool = False, client=None, sleep=time.sleep, retries: int = 3, key_loader=None,
+                 source_type: str = "network", require_scoped: bool = False):
         self.endpoint = ingest_endpoint(api_url, allow_http_loopback)
         self.key = key
         self.key_loader = key_loader
+        self.source_type = source_type
+        self.require_scoped = require_scoped
         self.expected_collector_id = None
         self.scoped = False
         self.verified_key = None
@@ -154,18 +157,27 @@ class EventTransport:
             return False
         try:
             binding = response.json()
+            if self.require_scoped and (
+                not isinstance(binding, dict)
+                or type(binding.get("legacy")) is not bool
+                or not isinstance(binding.get("allowed_source_types"), list)
+                or any(not isinstance(value, str) for value in binding["allowed_source_types"])
+            ):
+                raise ValueError()
             age = binding.get("ingestion_max_age_days")
             if age is not None and (type(age) is not int or not 1 <= age <= 365):
                 raise ValueError()
             self.ingestion_max_age_days = age
             if binding.get("legacy", True):
-                if self.scoped or (self.delivery_spool and self.delivery_spool.has_binding("collector")):
+                if self.require_scoped or self.scoped or (
+                    self.delivery_spool and self.delivery_spool.has_binding("collector")
+                ):
                     raise DeliveryError("collector_binding_mismatch", retryable=True)
                 self.scoped = False
                 self.verified_key = self.key
                 self._persist_verified_binding()
                 return False
-            if binding["collector_id"] != collector_id or "network" not in binding["allowed_source_types"]:
+            if binding["collector_id"] != collector_id or self.source_type not in binding["allowed_source_types"]:
                 raise DeliveryError("collector_binding_mismatch", retryable=True)
             self.scoped = True
             self.verified_key = self.key
@@ -190,6 +202,8 @@ class EventTransport:
 
     def _prepare_delivery(self, collector_id: str | None = None) -> None:
         """Verify the current credential and durable identity before either POST."""
+        if self.require_scoped and collector_id is None and not self.expected_collector_id:
+            raise DeliveryError("collector_binding_required", retryable=True)
         if collector_id is not None:
             if self.expected_collector_id is not None and self.expected_collector_id != collector_id:
                 raise DeliveryError("collector_binding_mismatch", retryable=True)

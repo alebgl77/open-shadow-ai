@@ -33,9 +33,15 @@ function serve(installs: ExtensionInventoryItem[] = []) {
     throw new Error('Unexpected request')
   })
 }
+function selectLegacy() {
+  const locale = document.documentElement.lang
+  const legacyView = screen.queryByRole('button', { name: createI18n(locale === 'fr' || locale === 'zh-CN' ? locale : 'en').tr('Network and installations') })
+  if (legacyView) fireEvent.click(legacyView)
+}
 function mount(sidebar = false) {
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }); clients.push(queries)
   const result = render(<LocaleProvider><QueryClientProvider client={queries}><MemoryRouter>{sidebar && <Sidebar open onClose={() => {}}/>}<Cartography/></MemoryRouter></QueryClientProvider></LocaleProvider>)
+  selectLegacy()
   return { ...result, queries }
 }
 beforeEach(() => { localStorage.clear(); useAuthStore.getState().login('csrf', analyst) })
@@ -175,6 +181,7 @@ describe('cartography route evidence and permissions', () => {
     expect(screen.getByRole('alert').textContent).toContain('Cartography access denied')
     get.mockImplementation(initial)
     act(() => useAuthStore.getState().login('new-csrf', analyst))
+    selectLegacy()
     expect(await screen.findByText(event.event_id)).toBeTruthy()
   })
   it('rejects late catalog, inventory and network responses after one family denies access', async () => {
@@ -199,6 +206,7 @@ describe('cartography route evidence and permissions', () => {
     const active = get.mock.calls.filter(([url]) => url?.startsWith('/network/relations')).at(-1)?.[1]?.signal as AbortSignal
     get.mockImplementation(() => new Promise(() => {}))
     act(() => useAuthStore.getState().enterDemo())
+    selectLegacy()
     await waitFor(() => expect(active.aborted).toBe(true))
     expect(screen.getByText(/Synthetic network observations/)).toBeTruthy()
     expect(screen.queryByText(event.event_id)).toBeNull()
@@ -417,6 +425,7 @@ describe('cartography radar scope and guarded drilldown', () => {
     expect(get).toHaveBeenCalledTimes(calls)
     expect(screen.queryByRole('region', { name: 'Loaded observation radars' })).toBeNull()
     get.mockImplementation(original); act(() => useAuthStore.getState().login('fresh', analyst))
+    selectLegacy()
     await screen.findByRole('region', { name: 'Loaded observation radars' })
     await screen.findByText(event.event_id)
     expect(screen.queryByText(/Isolated relation from radar/)).toBeNull()

@@ -106,7 +106,8 @@ The console supports English, French and Simplified Chinese before and after sig
 | React investigation interface, catalog and governance workflow | Implemented; evaluate with your data |
 | DNS/proxy parsers and syslog collector | Implemented; parser and listener must match the source |
 | [Passive network analysis (English reference)](docs/network-analysis.md) | Zeek/Suricata/TShark metadata imports, optional offline PCAP or explicit live sensor, and `/network` evidence view; observed names do not prove AI requests |
-| [AI cartography](docs/cartography.md) | `/cartography` connects network observations and reported host installations to catalog services, with 3D/list navigation, retained-event evidence and protocol/catalog-family radars over loaded observations; bounded coverage, presence and observations do not prove use |
+| [AI cartography](docs/cartography.md) | All-source evidence topology with exact-window event drill-down and reported models/measurements; source and evidence filters, explicit coverage, plus the network/installation 3D view |
+| [OTLP JSON metadata importer](docs/otel.md) | Imports a supported metadata-only GenAI trace export through scoped ingestion; qualifies the producing instrumentation layer and keeps missing usage unknown |
 | Endpoint agent | Implemented process/container/runtime/extension inventory; OS and fleet rollout verification pending |
 | Browser extension inventory | Implemented per-installation state (version, enabled, install source, user, profile) for accessible local users/profiles on agent 0.3.0 hosts, version-change history and audited export in **Extensions**; presence evidence kept for the identity window, not usage |
 | Microsoft Entra collector | Implemented service-principal inventory and optional grants; AI matching requires reviewed application-ID mappings; live tenant validation pending |

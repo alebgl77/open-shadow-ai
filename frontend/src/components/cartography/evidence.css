@@ -1,0 +1,29 @@
+.evidence-sources { display: flex; flex-wrap: wrap; gap: .5rem; }
+.evidence-sources li { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border: 1px solid #293a43; border-radius: .55rem; font-size: .7rem; }
+.evidence-sources li span:nth-child(2) { color: #a0afbc; }
+.evidence-topology { display: grid; gap: 1rem; }
+.evidence-relation { min-width: 0; border-left: 3px solid #87a7c7; }
+.evidence-relation[data-evidence="inventory"] { border-left-color: #b7a5de; }
+.evidence-relation[data-evidence="usage"] { border-left-color: #65dbc6; }
+.evidence-lanes { display: grid; grid-template-columns: minmax(0,1fr) 18px minmax(0,1fr) 18px minmax(0,1fr); align-items: center; gap: 1rem; }
+.evidence-lanes > div { display: flex; flex-direction: column; min-width: 0; gap: .4rem; overflow-wrap: anywhere; }
+.evidence-lanes strong { font-size: .9rem; font-weight: 500; }
+.evidence-lanes span, .evidence-lanes code { font-size: .72rem; color: #a0afbc; }
+.evidence-arrow { color: #65dbc6; }
+.evidence-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; border-top: 1px solid #293a43; margin-top: 1rem; padding-top: .8rem; font-size: .72rem; color: #a0afbc; }
+.evidence-detail { scroll-margin-top: 1rem; min-width: 0; outline-offset: 3px; }
+.evidence-measurements { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .8rem; }
+.evidence-measurements dt { font-size: .72rem; color: #a0afbc; }
+.evidence-measurements dd { margin-top: .4rem; overflow-wrap: anywhere; }
+.evidence-events { display: grid; gap: .5rem; }
+.evidence-events > li { border: 1px solid #293a43; border-radius: .5rem; padding: .7rem; }
+.evidence-events summary { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; cursor: pointer; font-size: .72rem; overflow-wrap: anywhere; }
+.evidence-events dl { display: grid; gap: .6rem; padding-top: 1rem; font-size: .72rem; }
+.evidence-events dl > div { display: flex; gap: 1rem; justify-content: space-between; }
+.evidence-events dd { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.evidence-events dt { color: #a0afbc; }
+@media (max-width: 639px) {
+  .evidence-lanes { grid-template-columns: minmax(0,1fr); gap: .7rem; }
+  .evidence-arrow { transform: rotate(90deg); }
+  .evidence-measurements { grid-template-columns: minmax(0,1fr); }
+}
