@@ -5,7 +5,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 # Fetch signed native packages separately. Verify them offline using the final image's trusted keys.
-FROM nginx/nginx-unprivileged:1.30.9-alpine3.24-slim@sha256:169b069632fc542f6cee7a4bc7df2c50c27364faa26df14a0fbff44ea2092607 AS frontend-security-packages
+FROM nginx/nginx-unprivileged:1.30.9-alpine3.24-slim@sha256:2f4941bde3c236817a85477f838e0a327cca4f221a20d01bcd49d5b34153636f AS frontend-security-packages
 USER 0
 RUN set -eu; mkdir /packages; arch="$(apk --print-arch)"; \
     case "$arch" in \
@@ -23,7 +23,7 @@ RUN set -eu; mkdir /packages; arch="$(apk --print-arch)"; \
     wget -O /packages/ssl_client.apk https://dl-cdn.alpinelinux.org/alpine/v3.24/main/$arch/ssl_client-1.37.0-r32.apk; \
     printf '%s\n' "$musl  /packages/musl.apk" "$utils  /packages/musl-utils.apk" "$zlib  /packages/zlib.apk" "$crypto  /packages/libcrypto3.apk" "$ssl  /packages/libssl3.apk" "$busybox  /packages/busybox.apk" "$busybox_binsh  /packages/busybox-binsh.apk" "$ssl_client  /packages/ssl_client.apk" | sha256sum -c -
 
-FROM nginx/nginx-unprivileged:1.30.9-alpine3.24-slim@sha256:169b069632fc542f6cee7a4bc7df2c50c27364faa26df14a0fbff44ea2092607
+FROM nginx/nginx-unprivileged:1.30.9-alpine3.24-slim@sha256:2f4941bde3c236817a85477f838e0a327cca4f221a20d01bcd49d5b34153636f
 USER 0
 RUN --mount=type=bind,from=frontend-security-packages,source=/packages,target=/packages,ro \
     apk add --no-network /packages/musl.apk /packages/musl-utils.apk /packages/zlib.apk /packages/libcrypto3.apk /packages/libssl3.apk /packages/busybox.apk /packages/busybox-binsh.apk /packages/ssl_client.apk \

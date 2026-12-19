@@ -1,4 +1,4 @@
-# Maintained recipe 7: pinned release source, toolchain and readonly module graph.
+# Maintained recipe 8: pinned release source, toolchain and readonly module graph.
 FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOENV=off GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOFLAGS=-mod=readonly GOTELEMETRY=off
@@ -31,14 +31,14 @@ RUN printf '%s\n' 'ae1ddde8ee44bccffcc7df1ac03ccfed4ac75776ad20b370b7b9c37298ea9
     && cp /locked-modules.txt /out/GO-MODULES.txt \
     && find /go/pkg/mod -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' -o -iname 'copyright*' \) \
        -exec sh -c 'for p do printf "\nSOURCE LICENSE %s\n" "$p"; cat "$p"; done' sh {} + > /out/THIRD-PARTY-NOTICES.txt
-FROM postgres:16.16-alpine3.24@sha256:ac201f17237b0d5ef84ca3c8e6a3cc4923d97d11b22a91806f202b2b567291d1
+FROM postgres:16.16-alpine3.24@sha256:39c81b2e7ff2cfdfbe6397eb75bffe03963fe596e17cfe73c0836fc6a8a79ca3
 COPY --from=build /out/gosu /usr/local/bin/gosu
 COPY --from=build /src/LICENSE /usr/local/share/licenses/shadai/gosu/LICENSE
 COPY --from=build /usr/local/go/LICENSE /usr/local/share/licenses/shadai/gosu/GO-LICENSE
 COPY --from=build /out/GO-MODULES.txt /out/THIRD-PARTY-NOTICES.txt /usr/local/share/licenses/shadai/gosu/
-LABEL io.shadai.maintenance.recipe="7" \
+LABEL io.shadai.maintenance.recipe="8" \
       io.shadai.maintenance.component="gosu" \
-      io.shadai.maintenance.version="1.19-shadai.7" \
+      io.shadai.maintenance.version="1.19-shadai.8" \
       io.shadai.maintenance.source="6456aaa0f3c854d199d0f037f068eb97515b7513" \
       io.shadai.maintenance.toolchain="go1.27.5" \
       io.shadai.maintenance.openssl="3.5.10-r0" \

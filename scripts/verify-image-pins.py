@@ -20,7 +20,7 @@ ACCEPT = ", ".join(
     ]
 )
 SERVICES = ("postgres", "clickhouse", "redis", "node-exporter", "prometheus")
-RECIPE_VERSION = 7
+RECIPE_VERSION = 8
 APP_IMAGES = ("api", "worker", "collector", "test", "frontend")
 BUILD_IMAGES = ("python", "node", "nginx", "trivy", "buildkit", "sbom-generator", "golang",
                 "postgres-base", "clickhouse-base", "redis-base", "node-exporter-base", "prometheus-base")

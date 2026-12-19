@@ -8,7 +8,7 @@
     "role": "build-only"
   },
   "nginx": {
-    "reference": "nginx/nginx-unprivileged:1.30.9-alpine3.24-slim@sha256:169b069632fc542f6cee7a4bc7df2c50c27364faa26df14a0fbff44ea2092607",
+    "reference": "nginx/nginx-unprivileged:1.30.9-alpine3.24-slim@sha256:2f4941bde3c236817a85477f838e0a327cca4f221a20d01bcd49d5b34153636f",
     "role": "build-only"
   },
   "prometheus-base": {
@@ -16,7 +16,7 @@
     "role": "build-only"
   },
   "prometheus": {
-    "reference": "shadai/prometheus:3.15.0-maintained.7",
+    "reference": "shadai/prometheus:3.15.0-maintained.8",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.prometheus"
   },
@@ -33,11 +33,11 @@
     "role": "build-only"
   },
   "postgres-base": {
-    "reference": "postgres:16.16-alpine3.24@sha256:ac201f17237b0d5ef84ca3c8e6a3cc4923d97d11b22a91806f202b2b567291d1",
+    "reference": "postgres:16.16-alpine3.24@sha256:39c81b2e7ff2cfdfbe6397eb75bffe03963fe596e17cfe73c0836fc6a8a79ca3",
     "role": "build-only"
   },
   "postgres": {
-    "reference": "shadai/postgres:16.16-maintained.7",
+    "reference": "shadai/postgres:16.16-maintained.8",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.postgres"
   },
@@ -46,7 +46,7 @@
     "role": "build-only"
   },
   "clickhouse": {
-    "reference": "shadai/clickhouse:25.8.33.6-maintained.7",
+    "reference": "shadai/clickhouse:25.8.33.6-maintained.8",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.clickhouse"
   },
@@ -55,7 +55,7 @@
     "role": "build-only"
   },
   "redis": {
-    "reference": "shadai/redis:7.4.11-maintained.7",
+    "reference": "shadai/redis:7.4.11-maintained.8",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.redis"
   },
@@ -64,7 +64,7 @@
     "role": "build-only"
   },
   "node-exporter": {
-    "reference": "shadai/node-exporter:1.12.1-maintained.7",
+    "reference": "shadai/node-exporter:1.12.1-maintained.8",
     "role": "derived-runtime",
     "dockerfile": "deploy/service-builds/Dockerfile.node-exporter"
   },

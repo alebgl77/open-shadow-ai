@@ -1,4 +1,4 @@
-# Maintained service recipe 7
+# Maintained service recipe 8
 
 These recipes use PostgreSQL 16.16, Redis 7.4.11, ClickHouse 25.8.33.6,
 gosu 1.19, node_exporter 1.12.1 and Prometheus 3.15.0. They replace the final
@@ -20,6 +20,14 @@ downloads are disabled. `go.mod`, `go.sum` and `modules.txt` fix the module
 graph. Go verifies downloads through `proxy.golang.org` and `sum.golang.org`,
 verifies the module cache, checks the complete selected graph and builds with
 `-mod=readonly`, `CGO_ENABLED=0`, `-trimpath` and `-buildvcs=false`.
+
+Recipe 8 refreshes the immutable official PostgreSQL 16.16 base index.
+The five maintained service tags and recipe labels advance together. The
+Go compiler, publisher sources, module graphs and signed Alpine packages
+follow recipe 7. The nginx-unprivileged 1.30.9 frontend base index is also
+refreshed. Both official base configurations retain their exact runtime
+settings on amd64 and arm64. Native image evidence and scans are required
+for the rebuilt outputs.
 
 Recipe 7 updates the Prometheus OpenTelemetry Go SDK and trace API to 1.47.0.
 The core API, metric API and metric SDK also move to 1.47.0. The core API
