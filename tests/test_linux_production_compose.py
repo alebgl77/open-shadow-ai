@@ -125,6 +125,22 @@ def test_only_tls_public_core_trust_exact_collector_isolation(production_config)
         "tls_fullchain", "tls_privatekey",
     }
     assert document["secrets"]["tls_privatekey"]["file"] == "./secrets/tls/privatekey.pem"
+    fixture = ast.parse((ROOT / "tests/linux-prod-compose-tls.py").read_text())
+    tls_call = next(node for node in ast.walk(fixture) if isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name) and node.func.id == "run"
+                    and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == "tls")
+    arguments = eval(compile(ast.Expression(tls_call), "<synthetic TLS argv>", "eval"), {
+        "run": lambda *args: args, "token": "unit-owned-volume", "tls_ip": "172.30.0.4",
+        "config": production_config, "image": "unit-qualified-image",
+    })
+    assert [arguments[index + 1] for index, value in enumerate(arguments) if value == "-v"] == [
+        "unit-owned-volume:/fixture:ro", "unit-owned-volume:/run/secrets:ro",
+    ]
+    assert not any(isinstance(node, ast.Constant) and isinstance(node.value, str) and "volume-subpath" in node.value
+                   for node in ast.walk(fixture))
+    assert arguments[arguments.index("--entrypoint") + 1:] == (
+        "nginx", "unit-qualified-image", "-c", "/fixture/nginx.conf", "-g", "daemon off;",
+    )
 
 
 @pytest.mark.parametrize("core_ca,vendor_ca", [(True, False), (False, True), (True, True)])

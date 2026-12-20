@@ -242,10 +242,12 @@ def qualify(config, revision, source_root, tmp_path):
             assert resolved["services"]["api"]["build"]["context"].replace("\\", "/").endswith("/source")
         setup = run("setup", "--network", "none", "--user", "0:0", "--entrypoint", "python",
                     "-v", token + ":/fixture", python_image, "-c", "import time; time.sleep(600)")
-        for name in ("core-ca.pem", "fullchain.pem", "privatekey.pem", "nginx.conf", "peer.py", "client.py"):
-            docker("cp", str(tmp_path / name), setup + ":/fixture/" + name)
+        for name, target in (("core-ca.pem", "core-ca.pem"), ("fullchain.pem", "tls_fullchain"),
+                             ("privatekey.pem", "tls_privatekey"), ("nginx.conf", "nginx.conf"),
+                             ("peer.py", "peer.py"), ("client.py", "client.py")):
+            docker("cp", str(tmp_path / name), setup + ":/fixture/" + target)
         docker("exec", setup, "python", "-c", "import os; from pathlib import Path; "
-               "[(os.chown(p,101,101),os.chmod(p,0o400 if p.name=='privatekey.pem' else 0o444)) "
+               "[(os.chown(p,101,101),os.chmod(p,0o400 if p.name=='tls_privatekey' else 0o444)) "
                "for p in Path('/fixture').iterdir()]; os.chmod('/fixture',0o755)")
         api = run("api", "--network", token, "--ip", str(subnet.network_address + 3), "--network-alias", "api",
                   "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges:true", "--user", "10001:10001",
@@ -254,18 +256,13 @@ def qualify(config, revision, source_root, tmp_path):
         frontend = run("frontend", "--network", token, "--ip", str(subnet.network_address + 2),
                        "--network-alias", "frontend", "--read-only", "--cap-drop=ALL",
                        "--security-opt=no-new-privileges:true", "--tmpfs", "/tmp", image)
-        # Standard paths use own Linux volume file subpaths, with real ownership
-        # and permissions; no Windows ACL behavior is treated as POSIX evidence.
+        # Whole directory mounts also work on daemons that require directory
+        # subpaths. Generated config bytes and absolute secret paths stay exact.
         tls = run("tls", "--network", token, "--ip", tls_ip, "--network-alias", config["public_host"],
                   "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges:true", "--user", "101:101",
                   "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m", "--init", "-v", token + ":/fixture:ro",
-                  "--mount", f"type=volume,source={token},target=/run/secrets/tls_fullchain,"
-                  "volume-subpath=fullchain.pem,readonly",
-                  "--mount", f"type=volume,source={token},target=/run/secrets/tls_privatekey,"
-                  "volume-subpath=privatekey.pem,readonly",
-                  "--mount", f"type=volume,source={token},target=/etc/nginx/nginx.conf,"
-                  "volume-subpath=nginx.conf,readonly",
-                  "--entrypoint", "nginx", image, "-g", "daemon off;")
+                  "-v", token + ":/run/secrets:ro",
+                  "--entrypoint", "nginx", image, "-c", "/fixture/nginx.conf", "-g", "daemon off;")
 
         def client(phase):
             identifier = run("client-" + phase, "--network", token, "--read-only", "--cap-drop=ALL",
@@ -277,7 +274,7 @@ def qualify(config, revision, source_root, tmp_path):
 
         client("core")
         assert owned("container", tls)["State"]["Running"]
-        docker("exec", tls, "nginx", "-t", "-q")
+        docker("exec", tls, "nginx", "-t", "-q", "-c", "/fixture/nginx.conf")
         run("zscaler", "--network", token, "--network-alias", "zscaler-collector", "--read-only", "--cap-drop=ALL",
             "--security-opt=no-new-privileges:true", "--user", "10001:10001", "-v", token + ":/fixture:ro",
             "-e", "PORT=4318", "--entrypoint", "python", python_image, "/fixture/peer.py")
