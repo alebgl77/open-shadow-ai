@@ -322,7 +322,10 @@ def main(argv=None, *, default_source_tree=None):
     if status == "dependency_required":
         print(TEXT[args.lang]["dependency"])
         print("python3 -m venv .venv-community")
-        print(".venv-community/bin/python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements/community.lock")
+        print(
+            ".venv-community/bin/python -m pip install --require-hashes --no-deps --only-binary=:all: "
+            "-r requirements/community.lock"
+        )
     elif status == "backend_dependencies_required":
         print(TEXT[args.lang]["backend"])
         print(GUIDE_URL)
