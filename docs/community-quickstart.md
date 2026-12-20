@@ -2,6 +2,8 @@
 
 [English](community-quickstart.md) | [FranÃ§ais](community-quickstart.fr.md)
 
+[Install the fixed Linux prerelease community-linux-bc8103a934ad-preview.1: verified command for a demo or a fresh production kit](community-install.md)
+
 [**Try a standalone demo**](#try-a-standalone-demo) Â· [**Prepare a Linux kit**](#prepare-a-linux-kit)
 
 ## Try a standalone demo

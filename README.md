@@ -4,6 +4,8 @@
 
 [English](README.md) | [Français](README.fr.md) | [简体中文](README.zh-CN.md)
 
+[Install the fixed Linux prerelease community-linux-bc8103a934ad-preview.1: demo or new production kit](docs/community-install.md)
+
 [![CI](https://github.com/alebgl77/open-shadow-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/alebgl77/open-shadow-ai/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 

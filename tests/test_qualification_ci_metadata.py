@@ -627,6 +627,27 @@ KRB5_PHYSICAL_ARTIFACT = (
     "          if-no-files-found: error\n"
     "          retention-days: 7\n"
 )
+COMMUNITY_INSTALLER_STEPS = (
+    "      - name: Check out the immutable community installer reference\n"
+    "        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n"
+    "        with:\n"
+    "          ref: bc8103a934adb5c9ced4cfbc3dc03c2819390fc8\n"
+    "          persist-credentials: false\n"
+    "          path: artifacts/community-installer-reference\n"
+    "      - name: Verify the actual community installer frontend and owned cleanup\n"
+    "        env:\n"
+    '          SHADAI_COMMUNITY_INSTALL_DOCKER_TESTS: "1"\n'
+    "          SHADAI_COMMUNITY_INSTALL_REFERENCE: ${{ github.workspace }}/artifacts/community-installer-reference\n"
+    "        run: python -m pytest -q -p no:cacheprovider tests/test_community_install_docker.py\n"
+)
+
+
+def _without_reviewed_community_installer_steps(text):
+    # Reverse exactly two adjacent additions, only at the reviewed physical
+    # proof seam. The historical workflow digest still guards all other bytes.
+    seam = LINUX_PRODUCTION_STEPS + KRB5_PHYSICAL_COMMANDS + COMMUNITY_INSTALLER_STEPS + KRB5_PHYSICAL_ARTIFACT
+    assert text.count(COMMUNITY_INSTALLER_STEPS) == text.count(seam) == 1
+    return text.replace(COMMUNITY_INSTALLER_STEPS, "", 1)
 
 
 @pytest.fixture
@@ -684,7 +705,8 @@ def test_workflow_linux_production_proof_is_installed_mandatory_and_uses_local_i
 
 
 def test_workflow_krb5_physical_proof_reuses_the_existing_exact_image_and_retains_its_receipt(workflow):
-    _, document = workflow
+    text, _ = workflow
+    document = yaml.safe_load(_without_reviewed_community_installer_steps(text))
     steps = document["jobs"]["compose-integration"]["steps"]
     proof = yaml.safe_load(LINUX_PRODUCTION_STEPS + KRB5_PHYSICAL_COMMANDS)[-1]
     artifact = yaml.safe_load(KRB5_PHYSICAL_ARTIFACT)[0]
@@ -693,6 +715,63 @@ def test_workflow_krb5_physical_proof_reuses_the_existing_exact_image_and_retain
     assert steps[index + 1] == artifact
     assert steps[index + 2]["name"] == "Verify private syslog spool persists across two containers"
     assert set(proof) == {"name", "env", "run"}
+
+
+def test_workflow_community_installer_adds_only_two_mandatory_pinned_steps(workflow):
+    text, document = workflow
+    steps = document["jobs"]["compose-integration"]["steps"]
+    additions = yaml.safe_load(COMMUNITY_INSTALLER_STEPS)
+    assert all(steps.count(step) == 1 for step in additions)
+    index = steps.index(additions[0])
+    assert steps[index:index + 2] == additions
+    assert steps[index - 1] == yaml.safe_load(LINUX_PRODUCTION_STEPS + KRB5_PHYSICAL_COMMANDS)[-1]
+    assert steps[index + 2] == yaml.safe_load(KRB5_PHYSICAL_ARTIFACT)[0]
+    assert hashlib.sha256(_without_reviewed_community_installer_steps(text).encode()).hexdigest() == (
+        "8b1aa83a76fdb9c44e4fcb99c52a4887715748df2e26a87b961e743ca76e093b"
+    )
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("bc8103a934adb5c9ced4cfbc3dc03c2819390fc8", "main"),
+    ("persist-credentials: false", "persist-credentials: true"),
+    ("          persist-credentials: false\n", ""),
+    ("path: artifacts/community-installer-reference", "path: ."),
+    ('SHADAI_COMMUNITY_INSTALL_DOCKER_TESTS: "1"', 'SHADAI_COMMUNITY_INSTALL_DOCKER_TESTS: "0"'),
+    ("${{ github.workspace }}/artifacts/community-installer-reference", "artifacts/community-installer-reference"),
+    ("tests/test_community_install_docker.py", "tests/test_community_install_docker.py -k 'not actual_installer'"),
+    ("tests/test_community_install_docker.py", "tests/test_community_install_docker.py || true"),
+    ("        env:\n", "        continue-on-error: true\n        env:\n"),
+    ("        env:\n", "        if: github.event_name == 'push'\n        env:\n"),
+    ("        env:\n", "        timeout-minutes: 60\n        env:\n"),
+    ("actions/checkout@11d5960a326750d5838078e36cf38b85af677262", "actions/checkout@v4"),
+])
+def test_community_installer_proof_weakening_cannot_be_normalized(workflow, before, after):
+    text, _ = workflow
+    weakened = COMMUNITY_INSTALLER_STEPS.replace(before, after, 1)
+    assert weakened != COMMUNITY_INSTALLER_STEPS
+    text = text.replace(COMMUNITY_INSTALLER_STEPS, weakened, 1)
+    mutated = text, yaml.safe_load(text)
+    with pytest.raises(AssertionError):
+        test_workflow_community_installer_adds_only_two_mandatory_pinned_steps(mutated)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
+
+
+@pytest.mark.parametrize("placement", ["missing", "duplicate", "before-physical-proof", "after-retention"])
+def test_community_installer_steps_must_occur_once_at_the_reviewed_physical_seam(workflow, placement):
+    text, _ = workflow
+    text = text.replace(COMMUNITY_INSTALLER_STEPS, "", 1)
+    if placement == "duplicate":
+        text = text.replace(KRB5_PHYSICAL_ARTIFACT, COMMUNITY_INSTALLER_STEPS * 2 + KRB5_PHYSICAL_ARTIFACT, 1)
+    elif placement == "before-physical-proof":
+        text = text.replace(LINUX_PRODUCTION_STEPS, COMMUNITY_INSTALLER_STEPS + LINUX_PRODUCTION_STEPS, 1)
+    elif placement == "after-retention":
+        text = text.replace(KRB5_PHYSICAL_ARTIFACT, KRB5_PHYSICAL_ARTIFACT + COMMUNITY_INSTALLER_STEPS, 1)
+    mutated = text, yaml.safe_load(text)
+    with pytest.raises((AssertionError, ValueError)):
+        test_workflow_community_installer_adds_only_two_mandatory_pinned_steps(mutated)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
 
 
 def test_workflow_standalone_demo_browser_proof_is_mandatory_and_reuses_the_production_build(workflow):
@@ -717,6 +796,7 @@ def test_workflow_standalone_demo_browser_proof_is_mandatory_and_reuses_the_prod
 
 def test_workflow_whole_source_preserves_every_original_command_guard_and_job(workflow):
     text, document = workflow
+    text = _without_reviewed_community_installer_steps(text)
     start = text.index("      - name: Project finite qualification failure metadata\n")
     end = text.index("      - name: Build the maintained Prometheus runtime from its recipe\n", start)
     original = text[:start] + text[end:]

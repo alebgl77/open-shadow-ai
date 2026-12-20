@@ -2,6 +2,8 @@
 
 [English](community-quickstart.md) | [Français](community-quickstart.fr.md)
 
+[Installer la préversion Linux fixe community-linux-bc8103a934ad-preview.1 : commande vérifiée pour une démo ou un nouveau kit de production](community-install.fr.md)
+
 [**Essayer une démo autonome**](#essayer-une-démo-autonome) · [**Préparer un kit Linux**](#préparer-un-kit-linux)
 
 ## Essayer une démo autonome

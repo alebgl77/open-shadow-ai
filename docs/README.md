@@ -2,6 +2,8 @@
 
 [English](en/README.md) | [Français](fr/README.md) | [简体中文](zh-CN/README.md)
 
+[Install the fixed Linux prerelease](community-install.md) · [Installer la préversion Linux fixe](community-install.fr.md) · [固定 Linux 预发行版安装指南（英文）](community-install.md) — `community-linux-bc8103a934ad-preview.1`.
+
 | Language / Langue / 语言 | Implementation handbook / Guide de mise en œuvre / 实施手册 | Project introduction / Présentation / 项目介绍 |
 |---|---|---|
 | English | [Expert implementation handbook](en/README.md) | [README](../README.md) |
