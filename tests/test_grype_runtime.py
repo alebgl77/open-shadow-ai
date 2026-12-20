@@ -1016,6 +1016,35 @@ def test_json_output_bounded_before_parse():
         runtime.decode_json(b" " * 17, limit=16)
 
 
+@pytest.mark.parametrize("flag", [0, 1, None, "", "false", "hostile"])
+def test_json_object_required_rejects_nonbool_before_parse_without_hostile_protocols(monkeypatch, flag):
+    calls = []
+
+    class Poison:
+        def __bool__(self):
+            calls.append("bool")
+            raise AssertionError
+
+    flag = Poison() if flag == "hostile" else flag
+    monkeypatch.setattr(runtime.json, "loads", lambda *a, **k: pytest.fail("invalid flag reached decoder"))
+    with pytest.raises(runtime.GrypeRuntimeError, match="config"):
+        runtime.decode_json(b"[]", object_required=flag)
+    assert calls == []
+
+
+@pytest.mark.parametrize("required,raw,expected", [
+    (True, b'{"value":1}', {"value": 1}), (False, b'{"value":1}', {"value": 1}), (False, b"[]", []),
+])
+def test_json_object_required_literal_flags_preserve_object_and_array_behavior(required, raw, expected):
+    assert runtime.decode_json(raw, object_required=required) == expected
+
+
+def test_json_object_required_default_preserves_object_requirement():
+    assert runtime.decode_json(b'{"value":1}') == {"value": 1}
+    with pytest.raises(runtime.GrypeRuntimeError, match="json"):
+        runtime.decode_json(b"[]")
+
+
 def test_real_subprocess_stdout_bound_stderr_suppressed_and_reaped(tmp_path):
     with pytest.raises(runtime.GrypeRuntimeError, match="output_budget") as caught:
         runtime.run([sys.executable, "-I", "-B", "-c",
@@ -2969,3 +2998,245 @@ def test_live_tree_missing_executable_is_never_tolerated(live_tree, monkeypatch)
     with pytest.raises(FileNotFoundError) as caught:
         live_tree.command(["db", "update"], live_update=True)
     assert caught.value is primary
+
+
+def status_child(tmp_path, *, raw=b"", program=None, **options):
+    program = program or (f"import sys;sys.stdout.buffer.write({raw!r});"
+                          "sys.stderr.write('stderr-private-canary');sys.exit(7)")
+    kwargs = {"environment": runtime.clean_environment(tmp_path), "cwd": tmp_path,
+              "deadline": time.monotonic() + 10, "limit": runtime.CHUNK, "diagnose_status": True}
+    kwargs.update(options)
+    return runtime.run([sys.executable, "-I", "-B", "-c", program, "db", "status", "-o", "json"], **kwargs)
+
+
+def test_status_diagnostic_real_owned_child_complete_projection_and_cleanup(tmp_path, monkeypatch, capsys):
+    value = {"schemaVersion": "v6.1.11", "valid": False, "built": "2026-10-07T00:00:00Z",
+             "from": "from-private-canary", "path": "path-private-canary", "error": "database invalid"}
+    raw = json.dumps(value).encode()
+    children, cleaned = [], []
+    popen, cleanup = runtime.OwnedPopen, runtime.cleanup_process
+
+    def launch(*args, **kwargs):
+        assert kwargs["stderr"] == subprocess.DEVNULL
+        child = popen(*args, **kwargs)
+        children.append(child)
+        return child
+
+    def dispose(child, reader, **kwargs):
+        cleanup(child, reader, **kwargs)
+        assert not reader.is_alive() and child.stdout.closed and child.returncode == 7
+        cleaned.append(child)
+
+    monkeypatch.setattr(runtime, "OwnedPopen", launch)
+    monkeypatch.setattr(runtime, "cleanup_process", dispose)
+    with pytest.raises(runtime.GrypeRuntimeError, match="nonzero") as raised:
+        status_child(tmp_path, raw=raw)
+    assert raised.value.code == "nonzero" and raised.value.args == ("nonzero",)
+    assert raised.value.grype_status == {
+        "returncode": 7, "stdout_bytes": len(raw), "stdout_sha256": hashlib.sha256(raw).hexdigest(),
+        "parse": "status", "valid": False, "schema_version": "v6.1.11", "built": value["built"],
+        "error": value["error"], "error_truncated": False}
+    assert cleaned == children and len(children) == 1
+    assert "private-canary" not in json.dumps(raised.value.grype_status)
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("raw,expected", [
+    (b"", "empty"), (b"\xff", "invalid_json"), (b"{", "invalid_json"),
+    (b'{"valid":false,"valid":true}', "invalid_json"), (b'{"valid":NaN}', "invalid_json"),
+    (b'{"valid":Infinity}', "invalid_json"),
+    (b"[]", "unexpected_shape"), (b"null", "unexpected_shape"), (b"42", "unexpected_shape"),
+    (b'{"schemaVersion":"","valid":false,"unknown":"private-canary"}', "unexpected_shape"),
+    (b'{"valid":false}', "unexpected_shape"), (b'{"schemaVersion":6,"valid":false}', "unexpected_shape"),
+    (b'{"schemaVersion":"","valid":0}', "unexpected_shape"),
+    *[(json.dumps({"schemaVersion": "", "valid": False, key: 1}).encode(), "unexpected_shape")
+      for key in ("from", "built", "path", "error")],
+    (b'{"schemaVersion":"","valid":false}', "status"),
+])
+def test_status_projection_closed_parse_outcomes_bind_complete_bytes(raw, expected):
+    detail = runtime.summarize_status(7, raw)
+    assert detail["parse"] == expected and detail["returncode"] == 7
+    assert detail["stdout_bytes"] == len(raw) and detail["stdout_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert set(detail) == {"returncode", "stdout_bytes", "stdout_sha256", "parse"} | (
+        {"valid"} if expected == "status" else set())
+
+
+def test_status_projection_decoder_recursion_failure_remains_invalid_json(monkeypatch):
+    raw = b'{"schemaVersion":"","valid":false}'
+
+    def recursive(*args, **kwargs):
+        raise RecursionError
+
+    monkeypatch.setattr(runtime.json, "loads", recursive)
+    detail = runtime.summarize_status(7, raw)
+    assert detail == {"returncode": 7, "stdout_bytes": len(raw),
+                      "stdout_sha256": hashlib.sha256(raw).hexdigest(), "parse": "invalid_json"}
+
+
+@pytest.mark.parametrize("size", [16384, 16385, runtime.CHUNK])
+def test_status_projection_exact_parse_and_capture_boundaries(size):
+    body = b'{"schemaVersion":"","valid":false}'
+    raw = body + b" " * (size - len(body))
+    detail = runtime.summarize_status(-64, raw)
+    assert detail["parse"] == ("status" if size == 16384 else "oversize")
+    assert detail["stdout_bytes"] == size and detail["stdout_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert ("valid" in detail) == (size == 16384)
+
+
+@pytest.mark.parametrize("text", ["x" * 80, "x" * 81, "\U0001f600" * 80, "\U0001f600" * 81,
+                                 "\ud800" * 81, '"\\\r\n\x00\x1f' * 20])
+def test_status_projection_error_first_eighty_unicode_codepoints(text):
+    raw = json.dumps({"schemaVersion": "", "valid": False, "error": text}).encode("ascii")
+    detail = runtime.summarize_status(255, raw)
+    assert detail["error"] == text[:80] and detail["error_truncated"] is (len(text) > 80)
+    assert detail["stdout_sha256"] == hashlib.sha256(raw).hexdigest()
+    rendered = json.dumps(detail, ensure_ascii=True).encode("ascii")
+    assert b"\n" not in rendered and b"\r" not in rendered
+    assert len(json.dumps(detail["error"], ensure_ascii=True)) <= 962
+
+
+@pytest.mark.parametrize("built,valid", [
+    ("2026-10-07T00:00:00Z", True), ("2026-10-07T00:00:00+00:00", True),
+    ("2026-10-07T00:00:00-00:00", True), ("2026-10-07T00:00:00", False),
+    ("2026-10-07T00:00:00+01:00", False), ("bad", False), ("x" * 41, False),
+])
+def test_status_projection_built_matches_existing_utc_parser(built, valid):
+    raw = json.dumps({"schemaVersion": "v6.1.11", "valid": False, "built": built}).encode()
+    detail = runtime.summarize_status(7, raw)
+    assert detail["parse"] == "status" and ("built" in detail) is valid
+    if valid:
+        assert runtime.parse_time(built) and detail["built"] == built
+    else:
+        with pytest.raises(runtime.GrypeRuntimeError):
+            runtime.parse_time(built)
+
+
+@pytest.mark.parametrize("schema,retained", [("", False), ("a" * 32, True), ("a" * 33, False),
+                                             ("v6.1_11-x", True), ("schema/path", False), ("é", False)])
+def test_status_projection_schema_is_only_the_bounded_safe_nonempty_string(schema, retained):
+    raw = json.dumps({"schemaVersion": schema, "valid": False}).encode()
+    detail = runtime.summarize_status(7, raw)
+    assert detail["parse"] == "status" and ("schema_version" in detail) is retained
+
+
+@pytest.mark.parametrize("returncode,raw", [(0, b""), (-65, b""), (256, b""), (True, b""), ("7", b""),
+                                          (7, bytearray()), (7, b"x" * (runtime.CHUNK + 1))])
+def test_status_projection_rejects_nonexact_or_unbounded_inputs(returncode, raw):
+    with pytest.raises(ValueError):
+        runtime.summarize_status(returncode, raw)
+
+
+@pytest.mark.parametrize("case", ["flag", "capture", "fd", "limit", "tuple", "suffix", "argument", "argv"])
+def test_status_diagnostic_invalid_optin_rejected_before_spawn_without_protocols(tmp_path, monkeypatch, case):
+    calls = []
+
+    class Poison:
+        def __eq__(self, other):
+            calls.append("eq")
+            raise AssertionError
+
+        def __bool__(self):
+            calls.append("bool")
+            raise AssertionError
+
+        def __iter__(self):
+            calls.append("iter")
+            raise AssertionError
+
+    command = ["fixed", "db", "status", "-o", "json"]
+    kwargs = {"diagnose_status": True, "capture": True, "output_fd": None, "limit": runtime.CHUNK}
+    if case in {"flag", "capture", "fd", "limit"}:
+        kwargs[{"flag": "diagnose_status", "fd": "output_fd"}.get(case, case)] = Poison()
+    elif case == "tuple":
+        command = tuple(command)
+    elif case == "suffix":
+        command[-1] = "yaml"
+    elif case == "argument":
+        command[0] = Poison()
+    else:
+        command = Poison()
+    monkeypatch.setattr(runtime, "OwnedPopen", lambda *a, **k: pytest.fail("must refuse before spawn"))
+    with pytest.raises(runtime.GrypeRuntimeError, match="config"):
+        runtime.run(command, environment={}, cwd=tmp_path, deadline=time.monotonic() + 10, **kwargs)
+    assert calls == []
+
+
+@pytest.mark.parametrize("arguments,phase,expected", [
+    (["db", "status", "-o", "json"], "status", True),
+    (["db", "status", "-o", "json"], "update", False),
+    (["db", "status", "-o", "json"], None, False),
+    (("db", "status", "-o", "json"), "status", False),
+    (["db", "update"], "status", False), (["version", "-o", "json"], "status", False),
+    (["--platform", "linux/amd64", "-o", "json", QUERY], "status", False),
+])
+def test_status_diagnostic_only_exact_prepare_status_command_opts_in(
+        live_tree, monkeypatch, arguments, phase, expected):
+    live_tree.prepare_phase, live_tree.environment = phase, {}
+    commands = []
+
+    def running(command, **kwargs):
+        commands.append((command, kwargs))
+        return b"success bytes unchanged\r\n"
+
+    monkeypatch.setattr(runtime, "run", running)
+    assert live_tree.command(arguments, limit=runtime.CHUNK) == b"success bytes unchanged\r\n"
+    assert len(commands) == 1 and commands[0][1]["diagnose_status"] is expected
+
+
+@pytest.mark.parametrize("case", ["disabled", "output_budget", "timeout", "cancel", "monitor", "success"])
+def test_status_diagnostic_never_projects_other_outcomes(tmp_path, monkeypatch, case):
+    calls = []
+    monkeypatch.setattr(runtime, "summarize_status", lambda *a: calls.append(a))
+    options = {}
+    program = None
+    primary = KeyboardInterrupt("exception-private-canary") if case == "cancel" else ValueError("monitor-canary")
+    if case == "disabled":
+        options["diagnose_status"] = False
+    elif case == "output_budget":
+        program = f"import sys;sys.stdout.buffer.write(b'x'*{runtime.CHUNK + 1});sys.exit(7)"
+    elif case == "timeout":
+        program, options["timeout"] = "import time;time.sleep(30)", 0.1
+    elif case in {"cancel", "monitor"}:
+        def monitor():
+            raise primary
+        options["monitor"] = monitor
+    else:
+        program = "import sys;sys.stdout.buffer.write(b'success bytes unchanged\\r\\n')"
+    if case == "success":
+        assert status_child(tmp_path, program=program, **options) == b"success bytes unchanged\r\n"
+    else:
+        with pytest.raises(BaseException) as raised:
+            status_child(tmp_path, program=program, raw=b'{"schemaVersion":"","valid":false}', **options)
+        if case in {"cancel", "monitor"}:
+            assert raised.value is primary
+        else:
+            assert raised.value.code == {"disabled": "nonzero", "timeout": "timeout",
+                                         "output_budget": "output_budget"}[case]
+        assert "grype_status" not in raised.value.__dict__
+    assert calls == []
+
+
+def test_status_projection_failure_preserves_created_nonzero_and_cleanup_note(tmp_path, monkeypatch):
+    created = []
+    actual = runtime.GrypeRuntimeError
+
+    class Tracked(actual):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            created.append(self)
+
+    def refuse(*args):
+        raise SystemExit("projection-private-canary")
+
+    def cleanup(*args, **kwargs):
+        original_cleanup(*args, **kwargs)
+        raise Tracked("owned_cleanup_failed")
+
+    original_cleanup = runtime.cleanup_process
+    monkeypatch.setattr(runtime, "GrypeRuntimeError", Tracked)
+    monkeypatch.setattr(runtime, "summarize_status", refuse)
+    monkeypatch.setattr(runtime, "cleanup_process", cleanup)
+    with pytest.raises(Tracked) as raised:
+        status_child(tmp_path, raw=b'{"schemaVersion":"","valid":false}')
+    assert raised.value is created[0] and raised.value.code == "nonzero"
+    assert raised.value.__notes__ == ["owned_cleanup_failed"] and not hasattr(raised.value, "grype_status")

@@ -1,4 +1,4 @@
-# Maintained recipe 8: install only the reviewed and signed native Alpine packages.
+# Maintained recipe 9: install only the reviewed and signed native Alpine packages.
 FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS packages
 ARG TARGETARCH
 RUN case "$TARGETARCH" in \
@@ -27,7 +27,7 @@ RUN --mount=type=bind,from=packages,source=/packages,target=/packages,ro \
     apk add --no-network /packages/libcrypto3.apk /packages/libssl3.apk /packages/zlib.apk /packages/musl.apk /packages/musl-utils.apk \
     && apk info -e 'libcrypto3=3.5.10-r0' 'libssl3=3.5.10-r0' 'zlib=1.4-r0' 'musl=1.2.6-r3' 'musl-utils=1.2.6-r3' \
     && sh /busybox-helper/install.sh install /busybox
-LABEL io.shadai.maintenance.recipe="8" \
+LABEL io.shadai.maintenance.recipe="9" \
       io.shadai.maintenance.component="openssl" \
       io.shadai.maintenance.openssl="3.5.10-r0" \
       io.shadai.maintenance.busybox="1.37.0-r35" \

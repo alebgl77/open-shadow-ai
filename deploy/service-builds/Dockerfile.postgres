@@ -1,4 +1,4 @@
-# Maintained recipe 8: pinned release source, toolchain and readonly module graph.
+# Maintained recipe 9: pinned release source, toolchain and readonly module graph.
 FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOENV=off GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOFLAGS=-mod=readonly GOTELEMETRY=off
@@ -35,24 +35,38 @@ RUN printf '%s\n' 'a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f
 RUN --network=none --mount=type=tmpfs,target=/root/.abuild \
     timeout 900 sh /busybox-helper/build.sh build /out
 
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS krb5
+COPY requirements/service-builds/krb5/.gitattributes requirements/service-builds/krb5/README.md requirements/service-builds/krb5/archive-paths.txt requirements/service-builds/krb5/build.sh requirements/service-builds/krb5/inputs.lock requirements/service-builds/krb5/install.sh requirements/service-builds/krb5/package-paths.txt requirements/service-builds/krb5/sources.sha256 /krb5-helper/
+RUN printf '%s\n' 'a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9  /krb5-helper/.gitattributes' '40cf003d992f035cf3c5a32aff7a79bcc83ae5161378259725692f8c49866f09  /krb5-helper/README.md' '498b0c2af68b375dc216844a76e0a891bf9518927cf17a8e0de2247d11730ee8  /krb5-helper/archive-paths.txt' '5e8cac7dc5060506110ba104a7c76241b981c5cb5fc5477dadfa5e3237e35cae  /krb5-helper/build.sh' '870024be8d857a72e890f740b64d7cf275d5fec90868da298b7121011fd753b0  /krb5-helper/inputs.lock' 'd917b2d20da53f34c06616faa0de4dc5f41dd1e70d81f4189c5bb5a7828a78c9  /krb5-helper/install.sh' '17b59e78f1ebe6d8ca013e540f648984e70f627ede63948602037b872af227a6  /krb5-helper/package-paths.txt' '810925a48ad906402a1e99d42c38e937b7d5d573369ddeb09f4d1566620f87d9  /krb5-helper/sources.sha256' | sha256sum -c - \
+    && sh /krb5-helper/build.sh fetch
+RUN --network=none --mount=type=tmpfs,target=/root/.abuild \
+    timeout 900 sh /krb5-helper/build.sh build /out
+
 FROM postgres:16.16-alpine3.24@sha256:39c81b2e7ff2cfdfbe6397eb75bffe03963fe596e17cfe73c0836fc6a8a79ca3
 COPY --from=build /out/gosu /usr/local/bin/gosu
 COPY --from=build /src/LICENSE /usr/local/share/licenses/shadai/gosu/LICENSE
 COPY --from=build /usr/local/go/LICENSE /usr/local/share/licenses/shadai/gosu/GO-LICENSE
 COPY --from=build /out/GO-MODULES.txt /out/THIRD-PARTY-NOTICES.txt /usr/local/share/licenses/shadai/gosu/
-LABEL io.shadai.maintenance.recipe="8" \
+LABEL io.shadai.maintenance.recipe="9" \
       io.shadai.maintenance.component="gosu" \
-      io.shadai.maintenance.version="1.19-shadai.8" \
+      io.shadai.maintenance.version="1.19-shadai.9" \
       io.shadai.maintenance.source="6456aaa0f3c854d199d0f037f068eb97515b7513" \
       io.shadai.maintenance.toolchain="go1.27.5" \
       io.shadai.maintenance.openssl="3.5.10-r0" \
       io.shadai.maintenance.busybox="1.37.0-r35" \
       io.shadai.maintenance.busybox.source="amd64=alpine-publisher,arm64=project-rebuild;aports=6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c" \
+      io.shadai.maintenance.krb5="1.22.5-r0" \
+      io.shadai.maintenance.krb5.source="amd64=alpine-publisher,arm64=project-rebuild;aports=5802d23950b2684d1cd25f7103c37d7848f5d7a1" \
+      io.shadai.maintenance.krb5.publisher_check_selection="!check" \
+      io.shadai.maintenance.krb5.publisher_check_status="not_selected" \
       io.shadai.maintenance.zlib="1.4-r0"
 RUN --mount=type=bind,from=build,source=/packages,target=/packages,ro \
     --mount=type=bind,from=busybox,source=/out,target=/busybox,ro \
     --mount=type=bind,from=busybox,source=/busybox-helper,target=/busybox-helper,ro \
+    --mount=type=bind,from=krb5,source=/out,target=/krb5,ro \
+    --mount=type=bind,from=krb5,source=/krb5-helper,target=/krb5-helper,ro \
     apk add --no-network /packages/zlib.apk /packages/libcrypto3.apk /packages/libssl3.apk \
     && apk info -e 'zlib=1.4-r0' 'libcrypto3=3.5.10-r0' 'libssl3=3.5.10-r0' \
     && sh /busybox-helper/install.sh install /busybox \
+    && sh /krb5-helper/install.sh install /krb5 \
     && gosu --version | grep -F "1.19 (go1.27.5 " && test "$(gosu nobody id -u)" = 65534

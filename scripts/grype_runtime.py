@@ -386,7 +386,9 @@ class FileGuard:
             self.fd = None
 
 
-def decode_json(value, limit=MAX_JSON):
+def decode_json(value, limit=MAX_JSON, *, object_required=True):
+    if type(object_required) is not bool:
+        raise GrypeRuntimeError("config")
     if len(value) > limit:
         raise GrypeRuntimeError("output_budget")
 
@@ -403,9 +405,48 @@ def decode_json(value, limit=MAX_JSON):
                             parse_constant=lambda _: (_ for _ in ()).throw(GrypeRuntimeError("json")))
     except (ValueError, UnicodeError, RecursionError):
         raise GrypeRuntimeError("json") from None
-    if not isinstance(result, dict):
+    if object_required and not isinstance(result, dict):
         raise GrypeRuntimeError("json")
     return result
+
+
+def summarize_status(returncode, stdout):
+    """Project complete bounded status bytes; never retain source paths or raw output."""
+    if type(returncode) is not int or not -64 <= returncode <= 255 or returncode == 0 or \
+            type(stdout) is not bytes or len(stdout) > CHUNK:
+        raise ValueError("Invalid Grype status projection input")
+    detail = {"returncode": returncode, "stdout_bytes": len(stdout),
+              "stdout_sha256": hashlib.sha256(stdout).hexdigest(), "parse": "empty"}
+    if not stdout:
+        return detail
+    if len(stdout) > 16384:
+        detail["parse"] = "oversize"
+        return detail
+    try:
+        value = decode_json(stdout, 16384, object_required=False)
+    except (GrypeRuntimeError, RecursionError):
+        detail["parse"] = "invalid_json"
+        return detail
+    detail["parse"] = "unexpected_shape"
+    if type(value) is not dict or not {"schemaVersion", "valid"} <= value.keys() or \
+            value.keys() - {"schemaVersion", "from", "built", "path", "valid", "error"} or \
+            type(value["schemaVersion"]) is not str or type(value["valid"]) is not bool or \
+            any(type(value[key]) is not str for key in ("from", "built", "path", "error") if key in value):
+        return detail
+    detail.update({"parse": "status", "valid": value["valid"]})
+    if re.fullmatch(r"[A-Za-z0-9._-]{1,32}", value["schemaVersion"]):
+        detail["schema_version"] = value["schemaVersion"]
+    if "built" in value:
+        try:
+            parse_time(value["built"])
+        except GrypeRuntimeError:
+            pass
+        else:
+            detail["built"] = value["built"]
+    if "error" in value:
+        detail["error"] = value["error"][:80]
+        detail["error_truncated"] = len(value["error"]) > 80
+    return detail
 
 
 def canonical(value):
@@ -573,8 +614,13 @@ def cleanup_process(child, reader, *, stop_event=None):
 
 
 def run(command, *, environment, cwd, deadline, limit, output_fd=None, capture=True, monitor=None,
-        post_reap_monitor=None, timeout=300):
+        post_reap_monitor=None, timeout=300, diagnose_status=False):
     """Bound stdout before allocation; kill/reap the owned group even after success."""
+    if type(diagnose_status) is not bool or diagnose_status and (
+            capture is not True or output_fd is not None or type(limit) is not int or limit != CHUNK
+            or type(command) is not list or any(type(argument) is not str for argument in command)
+            or command[-4:] != ["db", "status", "-o", "json"]):
+        raise GrypeRuntimeError("config")
     remaining(deadline)
     if os.name == "posix":
         require_owned_waitid()
@@ -651,7 +697,13 @@ def run(command, *, environment, cwd, deadline, limit, output_fd=None, capture=T
                 if failures:
                     raise GrypeRuntimeError(failures[0])
                 if returncode:
-                    raise GrypeRuntimeError("nonzero")
+                    error = GrypeRuntimeError("nonzero")
+                    if diagnose_status:
+                        try:
+                            error.grype_status = summarize_status(returncode, bytes(result))
+                        except BaseException:
+                            pass  # Optional detail must never replace the established refusal.
+                    raise error
                 break
             done.wait(min(0.025, budget)) if not done.is_set() else time.sleep(min(0.025, budget))
     except BaseException as error:
@@ -970,11 +1022,15 @@ class Runtime:
                             or arguments != ["db", "update"]
                             or type(self.prepare_phase) is not str or self.prepare_phase != "update"):
             raise GrypeRuntimeError("config")
+        diagnose_status = (type(arguments) is list and all(type(argument) is str for argument in arguments)
+                           and arguments == ["db", "status", "-o", "json"]
+                           and type(self.prepare_phase) is str and self.prepare_phase == "status")
         return run([str(self.path / "grype"), "-c", str(self.path / "grype.json"), *arguments],
                    environment=self.environment, cwd=self.path, deadline=self.deadline, limit=limit,
                    output_fd=output_fd, capture=capture,
                    monitor=(lambda: self.budget_tree(transient=True)) if live_update else self.budget_tree,
-                   post_reap_monitor=self.post_update_monitor if live_update else None, timeout=timeout)
+                   post_reap_monitor=self.post_update_monitor if live_update else None, timeout=timeout,
+                   diagnose_status=diagnose_status)
 
     def prepare(self):
         try:

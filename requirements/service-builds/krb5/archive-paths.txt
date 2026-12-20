@@ -1,0 +1,5 @@
+aports-5802d23950b2684d1cd25f7103c37d7848f5d7a1/main/krb5/APKBUILD
+aports-5802d23950b2684d1cd25f7103c37d7848f5d7a1/main/krb5/autoconf-2.73.patch
+aports-5802d23950b2684d1cd25f7103c37d7848f5d7a1/main/krb5/krb5kadmind.initd
+aports-5802d23950b2684d1cd25f7103c37d7848f5d7a1/main/krb5/krb5kdc.initd
+aports-5802d23950b2684d1cd25f7103c37d7848f5d7a1/main/krb5/krb5kpropd.initd

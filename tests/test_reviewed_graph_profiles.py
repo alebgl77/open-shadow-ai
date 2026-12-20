@@ -32,6 +32,7 @@ def model(tmp_path, request):
              *(f"{SOURCE.BUSYBOX_DIRECTORY}/{name}" for name in SOURCE.BUSYBOX_FILES)]
     if service == "postgres":
         names += [f"requirements/service-builds/gosu/{name}" for name in ("go.mod", "go.sum", "modules.txt")]
+        names += [f"{SOURCE.KRB5_DIRECTORY}/{name}" for name in SOURCE.KRB5_FILES]
     for name in names:
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)

@@ -3,6 +3,7 @@
 import base64
 import copy
 import errno
+import hashlib
 import importlib.util
 import itertools
 import json
@@ -229,13 +230,13 @@ def test_updated_postgres_zlib_graph_has_exact_readonly_build_edge_and_unchanged
     proof = bind(fixture, ROOT)
     graph = fixture["provenance"][0]["statement"]["predicate"]["buildDefinition"]["internalParameters"][
         "buildConfig"]["llbDefinition"]
-    assert len(graph) == 17 and graph[15]["inputs"] == ["step11:0", "step14:0", "step7:0"]
-    assert graph[15]["op"]["Op"]["exec"]["meta"]["env"] == source.PG_ENV
+    assert len(graph) == 20 and graph[18]["inputs"] == ["step11:0", "step14:0", "step17:0", "step7:0"]
+    assert graph[18]["op"]["Op"]["exec"]["meta"]["env"] == source.PG_ENV
     assert "PG_VERSION=16.16" in source.PG_ENV
     compiler = next(line.split()[1] for line in (ROOT / "deploy/service-builds/Dockerfile.postgres").read_text()
                     .splitlines() if line.startswith("FROM golang:"))
     assert graph[3]["op"]["Op"]["exec"]["meta"]["env"] == source.go_environment(compiler)
-    assert proof["rootfs_output"] == "step15:0" and proof["binary_version_claim"] is None
+    assert proof["rootfs_output"] == "step18:0" and proof["binary_version_claim"] is None
 
 
 @pytest.mark.parametrize("mutation", ["missing-edge", "wrong-edge", "missing-mount", "write-mount", "selector",
@@ -244,12 +245,12 @@ def test_postgres_zlib_graph_refuses_missing_or_changed_package_flow(mutation):
     fixture = zlib_pg_model()
     predicate = fixture["provenance"][0]["statement"]["predicate"]
     graph = predicate["buildDefinition"]["internalParameters"]["buildConfig"]["llbDefinition"]
-    final = graph[15]["op"]["Op"]["exec"]
-    mount = final["mounts"][3]
+    final = graph[18]["op"]["Op"]["exec"]
+    mount = final["mounts"][5]
     if mutation == "missing-edge":
-        graph[15]["inputs"].pop()
+        graph[18]["inputs"].pop()
     elif mutation == "wrong-edge":
-        graph[15]["inputs"][2] = "step3:0"
+        graph[18]["inputs"][2] = "step3:0"
     elif mutation == "missing-mount":
         final["mounts"].pop()
     elif mutation == "write-mount":
@@ -743,6 +744,313 @@ def test_filesystem_exception_diagnostic_real_context_after_yield_omits_detail_a
     value = json.loads(path.read_bytes())
     assert value["error_type"] == "FileNotFoundError"
     assert "filesystem_exception" not in value and "prepare_phase" not in value
+
+
+def status_diagnostic_value():
+    raw = b'{"schemaVersion":"v6.1.11","valid":false,"error":"database invalid"}'
+    return {"schema": 1, "kind": "image-scan-failure", "status": "diagnostic-only", "accepted": False,
+            "stage": "grype_prepare", "error_type": "GrypeRuntimeError", "code": "nonzero",
+            "secondary": ["owned_cleanup_failed"], "prepare_phase": "status",
+            "grype_status": errno_runtime.summarize_status(7, raw)}
+
+
+def status_diagnostic_error():
+    error = errno_runtime.GrypeRuntimeError("nonzero")
+    error.prepare_phase = "status"
+    error.grype_status = status_diagnostic_value()["grype_status"]
+    error.add_note("owned_cleanup_failed")
+    return error
+
+
+@pytest.mark.parametrize("parse", ["empty", "oversize", "invalid_json", "unexpected_shape", "status"])
+def test_status_diagnostic_schema_accepts_only_closed_projection_without_mutation(parse):
+    value = status_diagnostic_value()
+    if parse != "status":
+        value["grype_status"] = {key: item for key, item in value["grype_status"].items()
+                                 if key in {"returncode", "stdout_bytes", "stdout_sha256", "parse"}}
+    value["grype_status"]["parse"] = parse
+    before = copy.deepcopy(value)
+    components.validate_failure_diagnostic(value)
+    assert value == before
+    value.pop("grype_status")
+    components.validate_failure_diagnostic(value)
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("returncode", True), ("returncode", 0), ("returncode", -65), ("returncode", 256), ("returncode", "7"),
+    ("stdout_bytes", True), ("stdout_bytes", -1), ("stdout_bytes", 1024 * 1024 + 1),
+    ("stdout_sha256", "A" * 64), ("stdout_sha256", "a" * 63), ("stdout_sha256", 1),
+    ("parse", "unknown"), ("parse", None), ("valid", 0), ("valid", "false"),
+    ("schema_version", ""), ("schema_version", "a" * 33), ("schema_version", "é"),
+    ("schema_version", "a/b"), ("schema_version", 6),
+    ("built", "2026-10-07T00:00:00"), ("built", "2026-10-07T00:00:00+01:00"),
+    ("built", "x" * 41), ("built", 0), ("built", "bad"),
+    ("error", "x" * 81), ("error", False), ("error_truncated", 0), ("filename", "private-canary"),
+])
+def test_status_diagnostic_schema_rejects_malformed_closed_fields(field, bad):
+    value = status_diagnostic_value()
+    value["grype_status"][field] = bad
+    with pytest.raises(ValueError):
+        components.validate_failure_diagnostic(value)
+
+
+@pytest.mark.parametrize("field", ["returncode", "stdout_bytes", "stdout_sha256", "parse", "valid",
+                                  "error", "error_truncated"])
+def test_status_diagnostic_schema_requires_keys_and_paired_error_fields(field):
+    value = status_diagnostic_value()
+    value["grype_status"].pop(field)
+    with pytest.raises(ValueError):
+        components.validate_failure_diagnostic(value)
+
+
+@pytest.mark.parametrize("parse", ["empty", "oversize", "invalid_json", "unexpected_shape"])
+@pytest.mark.parametrize("field,item", [("valid", False), ("schema_version", "v6.1.11"),
+                                        ("built", "2026-10-07T00:00:00Z"), ("error", "invalid"),
+                                        ("error_truncated", True)])
+def test_status_diagnostic_text_and_valid_only_legal_for_recognized_status(parse, field, item):
+    value = status_diagnostic_value()
+    value["grype_status"] = {"returncode": 7, "stdout_bytes": 1, "stdout_sha256": "a" * 64,
+                             "parse": parse, field: item}
+    with pytest.raises(ValueError):
+        components.validate_failure_diagnostic(value)
+
+
+@pytest.mark.parametrize("field,bad", [("stage", "component_query"), ("error_type", "ValueError"),
+                                      ("code", "database"), ("prepare_phase", "update"),
+                                      ("prepare_phase", None), ("accepted", True), ("accepted", 0)])
+def test_status_diagnostic_closed_context_refuses_wrong_stage_type_code_phase_or_acceptance(field, bad):
+    value = status_diagnostic_value()
+    value[field] = bad
+    with pytest.raises(ValueError):
+        components.validate_failure_diagnostic(value)
+
+
+@pytest.mark.parametrize("field", ["stage", "error_type", "code", "prepare_phase", "accepted",
+                                  "returncode", "stdout_bytes", "stdout_sha256", "parse", "valid",
+                                  "schema_version", "built", "error", "error_truncated", "key", "container"])
+def test_status_diagnostic_hostile_values_never_invoke_unknown_protocols(field):
+    calls = []
+
+    class Poison(str):
+        def __eq__(self, other):
+            calls.append("eq")
+            raise AssertionError
+
+        def __str__(self):
+            calls.append("str")
+            raise AssertionError
+
+        def __bool__(self):
+            calls.append("bool")
+            raise AssertionError
+
+        __hash__ = str.__hash__
+
+    class PoisonDict(dict):
+        def __iter__(self):
+            calls.append("iter")
+            raise AssertionError
+
+        def keys(self):
+            calls.append("keys")
+            raise AssertionError
+
+    value = status_diagnostic_value()
+    if field == "key":
+        value["grype_status"][Poison("private-canary")] = "private-canary"
+    elif field == "container":
+        value["grype_status"] = PoisonDict(value["grype_status"])
+    else:
+        target = (value if field in {"stage", "error_type", "code", "prepare_phase", "accepted"}
+                  else value["grype_status"])
+        target[field] = Poison("private-canary")
+    with pytest.raises(ValueError):
+        components.validate_failure_diagnostic(value)
+    assert calls == []
+
+
+@pytest.mark.parametrize("built", ["2026-10-07T00:00:00Z", "2026-10-07T00:00:00+00:00",
+                                  "2026-10-07T00:00:00-00:00"])
+def test_status_diagnostic_built_validator_matches_runtime_utc_semantics(built):
+    assert errno_runtime.parse_time(built)
+    value = status_diagnostic_value()
+    value["grype_status"]["built"] = built
+    components.validate_failure_diagnostic(value)
+
+
+@pytest.mark.parametrize("text", ["\U0001f600" * 80, "\U0001f600" * 81, "\ud800" * 81,
+                                 '"\\\r\n\x00\x1f' * 20])
+def test_status_diagnostic_ascii_one_line_writer_binds_full_unicode_output(tmp_path, capsys, text):
+    error = status_diagnostic_error()
+    raw = json.dumps({"schemaVersion": "", "valid": False, "error": text}).encode("ascii")
+    error.grype_status = errno_runtime.summarize_status(7, raw)
+    filesystem_exception_diagnostic_trace().emit(tmp_path, error)
+    path, = tmp_path.glob("*.failure.json")
+    data = path.read_bytes()
+    assert len(data) <= 2048 and data.isascii() and data.count(b"\n") == 1 and data.endswith(b"\n")
+    detail = json.loads(data)["grype_status"]
+    assert detail["error"] == text[:80] and detail["error_truncated"] is (len(text) > 80)
+    assert detail["stdout_bytes"] == len(raw) and detail["stdout_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert capsys.readouterr() == ("", "")
+
+
+def test_status_diagnostic_first_capture_freezes_primitives_before_cleanup_and_later_mutation(tmp_path):
+    from contextlib import contextmanager
+
+    error = status_diagnostic_error()
+    expected = copy.deepcopy(error.grype_status)
+    error.args = ("exception-private-canary",)
+    error.filename = "filename-private-canary"
+    error.add_note("caller-note-private-canary")
+
+    @contextmanager
+    def context():
+        try:
+            yield None
+        finally:
+            error.grype_status["error"] = "cleanup-private-canary"
+            error.prepare_phase = "update"
+
+    trace = filesystem_exception_diagnostic_trace()
+    with pytest.raises(errno_runtime.GrypeRuntimeError) as raised:
+        with trace.context(context()):
+            raise error
+    assert raised.value is error and trace.first["grype_status"] is not error.grype_status
+    error.grype_status.clear()
+    trace.capture(ValueError("later-private-canary"))
+    trace.emit(tmp_path, error)
+    path, = tmp_path.glob("*.failure.json")
+    assert json.loads(path.read_bytes())["grype_status"] == expected
+    assert b"private-canary" not in path.read_bytes()
+
+
+@pytest.mark.parametrize("defect", ["missing-phase", "wrong-phase", "wrong-stage", "wrong-code", "bad-detail",
+                                   "untrusted-error", "attributes-subclass"])
+def test_status_diagnostic_capture_omits_ineligible_optional_detail(tmp_path, defect):
+    trace = filesystem_exception_diagnostic_trace()
+    error = status_diagnostic_error()
+    if defect == "missing-phase":
+        error.prepare_phase = None
+    elif defect == "wrong-phase":
+        error.prepare_phase = "update"
+    elif defect == "wrong-stage":
+        trace.at("component_query")
+    elif defect == "wrong-code":
+        error.code = "database"
+    elif defect == "bad-detail":
+        error.grype_status["returncode"] = True
+    elif defect == "untrusted-error":
+        class Untrusted(errno_runtime.GrypeRuntimeError):
+            pass
+        error = Untrusted("nonzero")
+        error.grype_status = status_diagnostic_value()["grype_status"]
+    else:
+        class Attributes(dict):
+            def get(self, key, *args):
+                if key == "__notes__":
+                    return []  # Preserve the historical notes boundary.
+                pytest.fail("untrusted attribute container inspected")
+        error.__dict__ = Attributes(error.__dict__)
+    trace.emit(tmp_path, error)
+    path, = tmp_path.glob("*.failure.json")
+    assert "grype_status" not in json.loads(path.read_bytes())
+
+
+@pytest.mark.parametrize("size", [2048, 2049])
+def test_status_diagnostic_whole_file_budget_includes_newline_omits_only_detail(tmp_path, monkeypatch, size):
+    original = json.dumps
+
+    def budget_model(value, *args, **kwargs):
+        rendered = original(value, *args, **kwargs)
+        if "grype_status" in value:
+            rendered += " " * (size - 1 - len(rendered))
+        return rendered
+
+    monkeypatch.setattr(components.json, "dumps", budget_model)
+    trace = filesystem_exception_diagnostic_trace()
+    trace.emit(tmp_path, status_diagnostic_error())
+    path, = tmp_path.glob("*.failure.json")
+    data = path.read_bytes()
+    value = json.loads(data)
+    assert ("grype_status" in value) is (size == 2048)
+    assert value["code"] == "nonzero" and value["secondary"] == ["owned_cleanup_failed"]
+    if size == 2048:
+        assert len(data) == 2048
+    else:
+        previous = status_diagnostic_value()
+        previous.pop("grype_status")
+        assert data == (original(previous, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+
+
+def test_status_diagnostic_emission_never_repairs_invalid_original_base(tmp_path):
+    trace = filesystem_exception_diagnostic_trace()
+    trace.capture(status_diagnostic_error())
+    trace.first["accepted"] = True
+    with pytest.raises(ValueError):
+        trace.emit(tmp_path, status_diagnostic_error())
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("boundary", ["snapshot", "emit"])
+def test_status_diagnostic_optional_projection_failure_preserves_caller_primary_and_cleanup(
+        tmp_path, monkeypatch, boundary):
+    from contextlib import contextmanager
+
+    error = status_diagnostic_error()
+    calls = []
+
+    def refuse(*args):
+        raise KeyboardInterrupt("optional-private-canary")
+
+    if boundary == "snapshot":
+        monkeypatch.setattr(components, "valid_grype_status", refuse)
+    else:
+        original = components.validate_failure_diagnostic
+
+        def validator(value):
+            if "grype_status" in value:
+                refuse()
+            return original(value)
+        monkeypatch.setattr(components, "validate_failure_diagnostic", validator)
+
+    @contextmanager
+    def context():
+        try:
+            yield None
+        finally:
+            calls.append("cleanup")
+
+    trace = filesystem_exception_diagnostic_trace()
+    with pytest.raises(errno_runtime.GrypeRuntimeError) as raised:
+        with trace.context(context()):
+            raise error
+    trace.emit(tmp_path, error)
+    path, = tmp_path.glob("*.failure.json")
+    assert raised.value is error and calls == ["cleanup"]
+    value = json.loads(path.read_bytes())
+    assert "grype_status" not in value and value["secondary"] == ["owned_cleanup_failed"]
+
+
+def test_status_diagnostic_writer_failure_preserves_entrypoint_primary_identity(tmp_path, monkeypatch):
+    error = status_diagnostic_error()
+
+    def refuse(args, pins, diagnostic):
+        diagnostic.grype_error_type = errno_runtime.GrypeRuntimeError
+        diagnostic.at("grype_prepare")
+        raise error
+
+    def writing(*args):
+        raise OSError("writer-private-canary")
+
+    monkeypatch.setattr(scan, "scan", refuse)
+    monkeypatch.setattr(components.FailureDiagnostic, "emit", writing)
+    original = scan.script
+    monkeypatch.setattr(scan, "script", lambda name: components if name == "component_scanner" else original(name))
+    monkeypatch.setattr("sys.argv", ["scan-images.py", "--input", str(tmp_path / "input"), "--image", "redis",
+                                    "--platform", "linux/amd64", "--output", str(tmp_path)])
+    with pytest.raises(errno_runtime.GrypeRuntimeError) as raised:
+        scan.main()
+    assert raised.value is error and error.__notes__ == ["owned_cleanup_failed", "scanner_diagnostic_failed"]
 
 
 # Synthetic Prometheus model: no native capture exists until CI builds the maintained recipe.
