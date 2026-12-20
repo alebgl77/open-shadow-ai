@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && tsc -p tsconfig.tooling.json && vite build",
+    "build:demo": "tsc && tsc -p tsconfig.tooling.json && vite build --mode demo",
     "preview": "vite preview",
     "test": "vitest run",
-    "demo": "vite --host 127.0.0.1 --open /demo",
+    "test:community-demo": "node tooling/community-demo-smoke.mjs",
+    "demo": "vite --mode demo --host 127.0.0.1 --port 5173 --strictPort --open /demo",
     "lint": "tsc --noEmit && tsc -p tsconfig.tooling.json"
   },
   "dependencies": {

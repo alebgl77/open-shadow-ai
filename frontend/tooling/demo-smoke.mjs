@@ -5,6 +5,8 @@ import { chromium, expect } from '@playwright/test'
 import { preview } from 'vite'
 
 const output = process.argv[2]
+const standalone = process.env.SHADAI_DEMO_ONLY === '1'
+const suppliedOrigin = process.env.SHADAI_DEMO_ORIGIN
 if (output) await mkdir(output, { recursive: true })
 const locales = [
   ['en', 'Discoveries', 'Confidence', 'Risk'],
@@ -40,11 +42,30 @@ async function exercise(browser, origin, [locale, title, confidence, risk], widt
   page.setDefaultTimeout(10_000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
+  if (standalone) {
+    await page.exposeFunction('recordDemoConnectionAttempt', attempt => errors.push('Browser transport: ' + attempt))
+    await page.addInitScript(() => {
+      window.__demoConnectionAttempts = []
+      const forbidden = name => (...args) => {
+        window.__demoConnectionAttempts.push(name + ':' + String(args[0]))
+        void window.recordDemoConnectionAttempt(name + ':' + String(args[0]))
+        throw new Error('Standalone demo attempted ' + name)
+      }
+      window.fetch = forbidden('fetch')
+      XMLHttpRequest.prototype.open = forbidden('XMLHttpRequest')
+      window.WebSocket = forbidden('WebSocket')
+      window.EventSource = forbidden('EventSource')
+      navigator.sendBeacon = forbidden('sendBeacon')
+    })
+  }
   // Simulate a signed-out visitor. No real API, directory or external service is needed.
   await page.route('**/*', route => {
     const url = new URL(route.request().url())
     if (url.origin === origin) {
-      if (url.pathname === '/api/v1/auth/session') return route.fulfill({ status: 401, json: {} })
+      // Local preview uses the normal production artifact and supplies only its runtime choice.
+      // A supplied deployment URL must serve its own real configuration.
+      if (standalone && !suppliedOrigin && url.pathname === '/runtime-mode.js') return route.fulfill({ contentType: 'application/javascript', body: 'window.__SHADAI_DEMO_ONLY__ = true;' })
+      if (!standalone && url.pathname === '/api/v1/auth/session') return route.fulfill({ status: 401, json: {} })
       if (!url.pathname.startsWith('/api/')) return route.continue()
     }
     errors.push('Unexpected request: ' + url.pathname)
@@ -53,6 +74,12 @@ async function exercise(browser, origin, [locale, title, confidence, risk], widt
 
   await page.goto(origin + '/demo')
   await expect(page).toHaveURL(origin + '/dashboard')
+  if (standalone) {
+    expect(await page.evaluate(() => window.__SHADAI_DEMO_ONLY__)).toBe(true)
+    // A real reload must start synthetic again, rather than relying on in-memory auth.
+    await page.reload()
+    await expect(page.getByRole('main').getByRole('link', { name: 'ChatGPT', exact: true })).toBeVisible()
+  }
   await page.locator('header').getByRole('combobox').selectOption(locale)
   await expect(page.locator('html')).toHaveAttribute('lang', locale)
   const main = page.getByRole('main')
@@ -159,24 +186,47 @@ async function exercise(browser, origin, [locale, title, confidence, risk], widt
   await name.press('Enter')
   await expect(catalog.getByRole('rowheader')).toHaveCount(1)
   await expect(catalog.getByText('catalog-5', { exact: true })).toBeVisible()
+  if (standalone) {
+    const resetLabels = { en: 'Reset demo', fr: 'Réinitialiser la démo', 'zh-CN': '重置演示' }
+    // Login and callback routes must never mount auth-provider or ticket-exchange flows.
+    for (const path of ['/login', '/auth/callback', '/discoveries/demo-5', '/sources', '/cartography']) {
+      await page.goto(origin + path)
+      await expect(page.locator('main h1')).toBeVisible()
+      await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
+      await checkLayout(page, path.replaceAll('/', '-') + '-' + label)
+    }
+    if (width === 360) await page.locator('button[aria-controls="app-navigation"]').click()
+    await page.getByRole('button', { name: resetLabels[locale], exact: true }).click()
+    await expect(page).toHaveURL(origin + '/dashboard')
+    await expect(page.getByRole('main').getByRole('link', { name: 'ChatGPT', exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('main').getByRole('link', { name: 'ChatGPT', exact: true })).toBeVisible()
+    // Source-health polling is also synthetic after the reset/session boundary.
+    await page.clock.install()
+    await page.clock.fastForward(61_000)
+    await page.waitForTimeout(100)
+    await expect(page.locator('main h1')).toBeVisible()
+    await checkLayout(page, 'standalone-reset-' + label)
+    expect(await page.evaluate(() => window.__demoConnectionAttempts), label + ' browser transport attempts').toEqual([])
+  }
   expect(errors, label).toEqual([])
   await page.close()
   console.log('PASS demo', label)
 }
 
-const server = await preview({
+const server = suppliedOrigin ? null : await preview({
   root: join(import.meta.dirname, '..'),
   configFile: false,
   preview: { host: '127.0.0.1', port: 0, strictPort: true },
 })
 let browser
 try {
-  const origin = 'http://127.0.0.1:' + server.httpServer.address().port
-  browser = await chromium.launch()
+  const origin = suppliedOrigin || 'http://127.0.0.1:' + server.httpServer.address().port
+  browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {})
   for (const locale of locales) {
     for (const width of [1440, 360]) await exercise(browser, origin, locale, width)
   }
 } finally {
   await browser?.close()
-  await server.close()
+  await server?.close()
 }

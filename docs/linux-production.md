@@ -1,12 +1,12 @@
 # Linux production deployment with Docker Compose
 
-This community reference prepares a private, versioned release kit for **one organization on a Linux Docker Engine host**. Each operator supplies their own domains, tenant UUID, source/enrollment identities, TLS material and private credentials; the example paths below are for adaptation. The default DRAFT requires configuration and blocks activation. Preparation and `control.py check` are offline. Image builds and application startup are separate operator actions. Starting the collectors contacts the configured Netskope tenant and accepts the configured Zscaler feed; no live tenant, entitlement, certificate or production capacity is qualified by preparing a kit.
+This community reference prepares a private, versioned release kit for **one organization on a Linux Docker Engine host**. Each operator supplies their own domains, Open Shadow AI installation UUID, source/enrollment identities, TLS material and private credentials; the example paths below are for adaptation. The default DRAFT requires configuration and blocks activation. Preparation and `control.py check` are offline. Image builds and application startup are separate operator actions. Starting the collectors contacts the configured Netskope tenant and accepts the configured Zscaler feed; no live tenant, entitlement, certificate or production capacity is qualified by preparing a kit.
 
 Read [deployment and recovery](deployment.md), [production qualification](production-qualification.md), [delivery evidence](production-delivery.md) and [continuous collection](continuous-collection.md) before the maintenance window. The existing localhost quick start remains a pilot procedure.
 
 ## Prerequisites and release evidence
 
-- Linux, Git **2.45+** and Python **3.12+** for preparation; the preparing Python environment needs the repository's hash-checked runtime dependencies, including PyYAML. Follow [Python locks](production-delivery.md#python-locks). The exported controller needs only Python's standard library. Older Git versions that lack the required offline flags fail closed; there is no lazy-fetch fallback.
+- Linux, Git **2.45+** and Python **3.12+** for preparation. The [community wizard](community-quickstart.md#prepare-a-linux-kit) uses the hash-locked PyYAML dependency in `requirements/community.lock`; installing it is an explicit operator step. Existing `declared_applications` mappings also need the full hash-checked project runtime environment; follow [Python locks](production-delivery.md#python-locks). The exported controller needs only Python's standard library. Older Git versions that lack the required offline flags fail closed; there is no lazy-fetch fallback.
 - Rootful Docker Engine on `unix:///var/run/docker.sock`, with a system-installed Compose v2 plugin supporting `up --wait`, `--wait-timeout` and `--pull never`. The kit supports this fixed local socket; rootless Docker, alternate contexts and user-installed CLI plugins are unsupported. Protect the Docker socket and the operator account; access to either permits access to application secrets and volumes.
 - A native **Linux amd64 or arm64** target matching the images and CI evidence. Verify all required gates for the exact source SHA and architecture, including maintained runtime builds, scans, OCI evidence and the disposable restore rehearsal. Component version `0.3.0` and a successful PR alone do not identify signed production artifacts.
 - Enough local disk for the source snapshot, build cache, runtime images, retained stores, collector SQLite spools, backups and recovery rehearsal. The pilot starting budget is 4 vCPU / 8 GiB RAM; it is not measured production sizing. Establish workload, retention, disk headroom, RPO/RTO and outage objectives through [capacity planning](capacity.md).
@@ -25,7 +25,9 @@ The kit exports the exact Git-tracked commit snapshot, with no `.git` directory 
 
 ## Prepare offline
 
-Use the reviewed checkout's Python environment. These commands do not call Docker, DNS, a provider API or an identity provider:
+For interactive preparation, start with the [community quickstart in English](community-quickstart.md#prepare-a-linux-kit) or [French](community-quickstart.fr.md#préparer-un-kit-linux). The wizard requests public Netskope and Zscaler settings, distinguishes a fresh installation from an existing one, and prepares a **new** sealed kit without installing or starting services. Keep its public `config/production.json` for upgrades; `--from-config` retains the installation UUID, advanced settings and existing application mappings. It never requests deployment credentials. The installation UUID is local to Open Shadow AI, not a vendor tenant identifier.
+
+The explicit JSON preparation procedure remains available below. Use the reviewed checkout's Python environment. These commands do not call Docker, DNS, a provider API or an identity provider:
 
 ```bash
 umask 077

@@ -40,6 +40,29 @@ it('does not request protected pages while restoring or after a sign-in redirect
   expect(loadDashboard).not.toHaveBeenCalled()
 })
 
+it('restores a real cookie session and its role in the standard deployment', async () => {
+  useAuthStore.setState({ restoring: true })
+  const user = { user_id: 'live-viewer', username: 'Workspace viewer', email: null, role: 'viewer', is_active: true }
+  const get = vi.spyOn(client, 'get').mockImplementation(async path => ({ data: path === '/auth/session' ? { token_type: 'cookie', access_token: null, csrf_token: 'restored-csrf', user } : [] }))
+  mount('/catalog')
+  expect(await screen.findByRole('heading', { name: 'Catalog loaded' })).toBeTruthy()
+  expect(get).toHaveBeenCalledWith('/auth/session')
+  expect(useAuthStore.getState()).toMatchObject({ mode: 'live', csrfToken: 'restored-csrf', isAuthenticated: true, user: { role: 'viewer' } })
+  expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
+})
+
+it('checks an unknown cookie session before offering to replace it with a standard /demo visit', async () => {
+  useAuthStore.setState({ restoring: true })
+  const user = { user_id: 'live-analyst', username: 'Workspace analyst', email: null, role: 'analyst', is_active: true }
+  const get = vi.spyOn(client, 'get').mockResolvedValue({ data: { token_type: 'cookie', access_token: null, csrf_token: 'existing-csrf', user } })
+  const post = vi.spyOn(client, 'post')
+  mount('/demo')
+  expect(await screen.findByRole('button', { name: 'Sign out and open the demo' })).toBeTruthy()
+  expect(get).toHaveBeenCalledWith('/auth/session')
+  expect(post).not.toHaveBeenCalled()
+  expect(useAuthStore.getState()).toMatchObject({ mode: 'live', csrfToken: 'existing-csrf', user: { user_id: 'live-analyst' } })
+})
+
 it('preserves the shell and lets the user leave a page whose chunk failed', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(client, 'get').mockResolvedValue({ data: [] })

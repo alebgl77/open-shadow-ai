@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
 import { logout as revokeSession } from '@/api/auth'
+import { DEMO_ONLY } from '@/runtimeMode'
 
 export default function DemoEntry() {
   const { tr } = useI18n()
 
   // A signed-in workspace is never replaced by the synthetic demo without an explicit sign-out.
-  const liveSession = useAuthStore(s => s.mode === 'live' && s.isAuthenticated)
+  const liveSession = useAuthStore(s => !DEMO_ONLY && s.mode === 'live' && s.isAuthenticated)
   const restoring = useAuthStore(s => s.restoring)
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
@@ -28,6 +29,7 @@ export default function DemoEntry() {
   }, [liveSession, restoring])
   const [signOut, setSignOut] = useState<'idle' | 'pending' | 'failed'>('idle')
   const signOutForDemo = async () => {
+    if (DEMO_ONLY) return
     const { csrfToken, session } = useAuthStore.getState()
     // Revoke before switching: demo requests never reach the server, and a cookie left valid
     // would bring the workspace back on the next reload.

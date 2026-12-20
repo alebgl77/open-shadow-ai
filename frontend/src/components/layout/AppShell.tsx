@@ -5,6 +5,7 @@ import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import { useAuthStore } from '@/stores/auth'
 import { FlaskConical } from 'lucide-react'
+import { DEMO_ONLY } from '@/runtimeMode'
 
 // Keep the dialog breakpoint aligned with Tailwind's lg layout.
 const desktopQuery = '(min-width: 64rem)'
@@ -53,7 +54,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <Sidebar desktop={desktop} open={open && !desktop} onClose={() => closeMenu('menu')} onNavigate={() => closeMenu('content')}/>
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <TopBar menuButton={menuButton} onMenu={() => setOpen(true)} menuOpen={open && !desktop}/>
-        {mode === 'demo' && <div role="status" className="flex items-center gap-2 px-5 md:px-8 py-2 border-b border-amber-500/15 bg-amber-500/[.06] text-amber-200/90 text-[11px]"><FlaskConical size={13} className="shrink-0"/><span><strong className="font-semibold">{tr("Demo workspace")}</strong>{' '}<span className="hidden sm:inline">{tr("· Synthetic evidence for exploration.")}{' '}</span>{tr("Changes stay in this session.")}</span></div>}
+        {mode === 'demo' && <div role="status" className="flex items-center gap-2 px-5 md:px-8 py-2 border-b border-amber-500/15 bg-amber-500/[.06] text-amber-200/90 text-[11px]"><FlaskConical size={13} className="shrink-0"/><span><strong className="font-semibold">{DEMO_ONLY ? tr("Standalone demo · No connected services") : tr("Demo workspace")}</strong>{' '}<span className="hidden sm:inline">{tr("· Synthetic evidence for exploration.")}{' '}</span>{tr("Changes stay in this session.")}</span></div>}
         <main ref={content} tabIndex={-1} id="main-content" className="relative flex-1 overflow-auto px-5 py-7 md:p-8">
           <div className="max-w-[1600px] mx-auto">{children}</div>
         </main>

@@ -12,22 +12,41 @@
 
 了解环境中出现了哪些 AI 服务与工具、每条信号来自何处，以及它实际能够证明什么。在面向调查的界面中，汇集网络元数据、终端清单和 Microsoft 目录信号。
 
-[体验界面](#体验界面) · [企业评估指南（英文）](docs/enterprise-evaluation.md) · [部署](#快速开始) · [文档](docs/README.md)
+[**体验演示**](#体验界面) · [**准备 Netskope/Zscaler**](docs/community-quickstart.md#prepare-a-linux-kit)
+
+[企业评估指南（英文）](docs/enterprise-evaluation.md) · [文档](docs/README.md)
 
 > 本项目处于早期阶段，适用于评估和受控试点。每个部署服务于一个组织。投入生产前，请在目标基础设施上完成验收验证。
 
 ## 体验界面
 
-用合成数据完成约 15 分钟的审查。需要 Git 和 **Node.js 22.22.2+（22.x）**。演示在本地运行，无需 Docker 或凭据，也不会访问你的目录或设备。
+从新克隆的 Git 仓库开始，使用已有的 Docker Engine 和 Compose v2 启动独立演示：
 
 ```bash
 git clone https://github.com/alebgl77/open-shadow-ai.git
-cd open-shadow-ai/frontend
+cd open-shadow-ai
+docker compose -f docker-compose.demo.yml up --build -d
+```
+
+打开 [127.0.0.1:8080](http://127.0.0.1:8080)。仅运行维护中的前端，使用独立的 bridge 网络，仅发布 `127.0.0.1:8080`。未配置任何租户；`connect-src 'none'` 阻止浏览器 API 连接，`/api` 路由返回 404。构建会下载公共镜像、npm 包和安全检查输入。运行时使用虚构数据展示九种来源类型、使用情况、治理与关系图，无需后端、存储、采集器、密钥或真实账户。该演示用于体验界面，不验证采集、吞吐量或与真实供应商的互操作性。
+
+直接链接、重新加载和退出演示均保持独立模式。使用重置控件恢复虚构数据；刷新页面会清除修改。停止此演示项目：
+
+```bash
+docker compose -f docker-compose.demo.yml down
+```
+
+也可使用 Node 方案：在同一检出目录的根目录中，准备 **Node.js 22.22.2+（22.x）** 后运行：
+
+```bash
+cd frontend
 npm ci
 npm run demo
 ```
 
-1. 在开发服务器显示的地址打开 `/demo`。在**仪表板**上比较过去 7、30 和 90 天的新增发现。移动滑块查看某个 UTC 日期的数据。解读总量前，请检查有多少事件实际报告了模型、词元数或费用。打开**来源与覆盖范围**查看每种来源能够支持哪些判断。
+该专用演示服务器不提供 API 代理。两种路径详见[社区快速开始（英文）](docs/community-quickstart.md)。
+
+1. 在上述 Compose 地址或 Node 演示服务器显示的地址打开 `/demo`。在**仪表板**上比较过去 7、30 和 90 天的新增发现。移动滑块查看某个 UTC 日期的数据。解读总量前，请检查有多少事件实际报告了模型、词元数或费用。打开**来源与覆盖范围**查看每种来源能够支持哪些判断。
 2. 在**发现**中比较 **Perplexity**（DNS 查询）和 **Ollama**（终端报告的信号）。检查证据来源，区分工具存在和实际使用。
 3. 打开**策略**，选择**待复查的过期审批**。点击 `catalog-5` 查找 Ollama，核对发现记录中的目录 ID，并比较已过期的试点审批和被取代的旧审批。在 **AI 目录**中搜索 Ollama，查看工具的识别依据。参阅[企业评估指南（英文）](docs/enterprise-evaluation.md)规划试点。
 
@@ -57,7 +76,17 @@ npm run demo
 
 如果已经运行了演示，请先停止它并返回仓库根目录。如果已经克隆仓库，请跳过下面的 `git clone` 和 `cd open-shadow-ai` 两行。
 
-前提条件：Git、Python 3.12+，以及可正常使用的 Docker Engine 和 Compose v2。项目不附带 Docker 运行时。初始界面通过 HTTP 绑定本地主机；远程终端代理需要 HTTPS 反向代理。
+准备 Linux 生产套件需要 Git **2.45+**、带 `venv` 的 Python **3.12+**，以及显式安装并经过哈希锁定的 PyYAML 准备依赖：
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements/community.lock
+.venv/bin/python scripts/community-setup.py --output "$HOME/shadai-production"
+```
+
+离线向导默认使用英语，可通过 `--lang fr` 使用法语。向导收集 **Netskope 和 Zscaler 两者**的公共设置，创建一个**新的**封存套件，绝不询问密钥、密码或私有证书。它不会安装 Docker、修改防火墙或 systemd，也不会启动生产服务。请保留公共配置以便升级。[社区快速开始（英文）](docs/community-quickstart.md#prepare-a-linux-kit)介绍现有安装 UUID 的保留和高级设置；随后按[生产部署指南（英文）](docs/linux-production.md)配置证书、核心密钥、注册与分阶段启用。
+
+下方现有的本地全栈试点需要 Git、Python 3.12+，以及可正常使用的 Docker Engine 和 Compose v2。项目不附带 Docker 运行时。此试点界面通过 HTTP 绑定本地主机；远程终端代理需要 HTTPS 反向代理。
 
 ```bash
 set -e

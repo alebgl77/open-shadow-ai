@@ -8,6 +8,7 @@ import AppShell from '@/components/layout/AppShell'
 import Login from '@/pages/Login'
 import SsoCallback from '@/pages/SsoCallback'
 import DemoEntry from '@/pages/DemoEntry'
+import { DEMO_ONLY } from '@/runtimeMode'
 
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const DiscoveryList = lazy(() => import('@/pages/DiscoveryList'))
@@ -44,12 +45,12 @@ function Workspace() {
 
 export default function App() {
   // A reload keeps the HttpOnly session cookie. Recover the profile and CSRF token from it.
-  useEffect(() => { void restoreSession() }, [])
+  useEffect(() => { if (!DEMO_ONLY) void restoreSession() }, [])
   return (
     <ErrorBoundary>
       <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/auth/callback" element={<SsoCallback />} />
+        <Route path="/login" element={DEMO_ONLY ? <Navigate to="/dashboard" replace /> : <Login />} />
+        <Route path="/auth/callback" element={DEMO_ONLY ? <Navigate to="/dashboard" replace /> : <SsoCallback />} />
         <Route path="/demo" element={<DemoEntry />} />
         <Route element={<Workspace />}>
           <Route path="/dashboard" element={<Dashboard />} />
