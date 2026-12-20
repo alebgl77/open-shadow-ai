@@ -4,6 +4,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 import stat
 import struct
 import subprocess
@@ -651,6 +652,118 @@ def test_docker_cp_refuses_any_mounted_work_or_tmpfs_path_before_a_cli_call(tmp_
     for path in ("/work/rename-directory", "/tmp/krb5-physical-proof/junit.xml"):
         with pytest.raises(ValueError, match="immutable_rootfs"):
             PROOF.copy_file(docker, "a" * 64, path, tmp_path / "output")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX child umask and ownership proof")
+@pytest.mark.parametrize("inherited_mask", [0o022, 0o0000, 0o0777])
+def test_real_pytest_report_is_private_at_creation_and_preserves_pid_and_argv(tmp_path, monkeypatch, inherited_mask):
+    private = tmp_path / "private-report"
+    private.mkdir(mode=0o700)
+    assert stat.S_IMODE(private.lstat().st_mode) == 0o700
+    report = private / "junit.xml"
+    assert not report.exists() and not report.is_symlink()
+    (private / "conftest.py").write_text(r'''
+import builtins
+import io
+import json
+import os
+from pathlib import Path
+import stat
+
+import pytest
+
+_target = str(Path(__file__).with_name("junit.xml"))
+_observations = []
+_builtin_open, _io_open = builtins.open, io.open
+
+def _observe(original):
+    def opened(file, *args, **kwargs):
+        stream = original(file, *args, **kwargs)
+        mode = args[0] if args else kwargs.get("mode", "r")
+        if isinstance(file, (str, bytes, os.PathLike)) and os.fspath(file) == _target \
+                and isinstance(mode, str) and any(value in mode for value in "wax+"):
+            info = os.fstat(stream.fileno())
+            _observations.append({"regular": stat.S_ISREG(info.st_mode), "nlink": info.st_nlink,
+                                  "uid": info.st_uid, "mode": stat.S_IMODE(info.st_mode),
+                                  "size": info.st_size})
+        return stream
+    return opened
+
+builtins.open, io.open = _observe(_builtin_open), _observe(_io_open)
+
+def pytest_addoption(parser):
+    parser.addoption("--private-proof-value")
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_sessionfinish():
+    yield
+    with _builtin_open(Path(__file__).with_name("opens.json"), "x", encoding="utf-8") as stream:
+        json.dump(_observations, stream)
+''', encoding="utf-8")
+    test = private / "test_single.py"
+    test.write_text('''
+import json
+import os
+from pathlib import Path
+import sys
+
+def test_single(pytestconfig):
+    data = {"pid": os.getpid(), "uid": os.geteuid(), "argv": sys.argv[1:],
+            "value": pytestconfig.getoption("--private-proof-value")}
+    with Path(__file__).with_name("body.json").open("x", encoding="utf-8") as stream:
+        json.dump(data, stream)
+''', encoding="utf-8")
+    value = "one argument containing spaces and 'quotes'"
+    arguments = [str(test), "-q", "-p", "no:cacheprovider", "--rootdir", str(private), "--confcutdir", str(private),
+                 "-c", os.devnull, "-o", "addopts=", "--private-proof-value", value, "--junitxml", str(report)]
+    environment = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_ADDOPTS="",
+                       PYTHONDONTWRITEBYTECODE="1")
+    parent_mask_calls = []
+
+    def forbidden_parent_umask(*arguments):
+        parent_mask_calls.append(arguments)
+        raise AssertionError("the parent process must never change its umask")
+
+    monkeypatch.setattr(os, "umask", forbidden_parent_umask)
+    process = subprocess.Popen([sys.executable, "-c", PROOF.PYTEST_BOOTSTRAP, *arguments], cwd=private,
+                               env=environment, umask=inherited_mask, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True)
+    try:
+        stdout, stderr = process.communicate(timeout=20)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=5)
+    assert process.returncode == 0, (stdout, stderr)
+    assert parent_mask_calls == []
+    body = json.loads((private / "body.json").read_bytes())
+    assert body == {"pid": process.pid, "uid": os.geteuid(), "argv": arguments, "value": value}
+    observations = json.loads((private / "opens.json").read_bytes())
+    assert observations == [{"regular": True, "nlink": 1, "uid": os.geteuid(), "mode": 0o600, "size": 0}]
+    info = report.lstat()
+    assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.geteuid()
+    assert stat.S_IMODE(info.st_mode) == 0o600
+    xml = report.read_bytes()
+    parsed = ET.fromstring(xml)
+    suites = list(parsed.iter("testsuite"))
+    assert len(suites) == 1 and len(list(parsed.iter("testcase"))) == 1
+    assert {key: int(suites[0].get(key)) for key in ("tests", "errors", "failures", "skipped")} == {
+        "tests": 1, "errors": 0, "failures": 0, "skipped": 0}
+    monkeypatch.setattr(PROOF, "PRIVATE_RESULTS", {"collection": str(private / "collection.json"),
+                                                "junit": str(report)})
+    if os.getuid() == 10001:
+        assert PROOF.read_private_result("junit") == xml
+        report.chmod(0o644)  # Deliberate test-only corruption; production never repairs a permissive report.
+        with pytest.raises(ValueError, match="private_result_owner_or_mode_invalid"):
+            PROOF.read_private_result("junit")
+        reader = "actual_uid10001_accepted_exact_xml_and_refused_0644"
+    else:
+        with pytest.raises(ValueError, match="private_result_reader_not_permitted"):
+            PROOF.read_private_result("junit")
+        reader = "different_uid_unit_branch_only"
+    print("PRIVATE_REPORT_OBSERVATION " + json.dumps({"inherited_mask": oct(inherited_mask),
+          "creation": observations[0], "child_pid": process.pid, "body": body, "exit_code": process.returncode,
+          "xml_sha256": hashlib.sha256(xml).hexdigest(), "reader": reader, "parent_umask_calls": parent_mask_calls}))
 
 
 @pytest.mark.parametrize("defect", [None, "owner", "mode", "choice", "parent-link"])

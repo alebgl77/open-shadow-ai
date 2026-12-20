@@ -31,6 +31,8 @@ MAX_NODEIDS = 4096
 NODE_PREFIX = TEST_MODULE + "::"
 PRIVATE_RESULTS = {"collection": "/tmp/krb5-physical-proof/collection.json",
                    "junit": "/tmp/krb5-physical-proof/junit.xml"}
+PYTEST_BOOTSTRAP = ("import os,sys; os.umask(0o077); "
+                    "os.execv(sys.executable,[sys.executable,'-m','pytest',*sys.argv[1:]])")
 LABEL = "io.shadai.krb5.physical-proof"
 DEADLINE_SECONDS = 900
 WORK_SECONDS = 870
@@ -731,7 +733,7 @@ def perform(docker, test_image, scratch, report):
                       "--env", "SHADAI_KRB5_BARRIER_UTILITY=/tools/rename-directory-barrier",
                       "--env", "SHADAI_KRB5_TOOL_RECEIPT=/tools/receipt.json",
                       "--env", "PYTHONPATH=/test-context/scripts", "--env", "PYTEST_ADDOPTS=",
-                      "--workdir", "/test-context", tester, "/usr/local/bin/python", "-m", "pytest",
+                      "--workdir", "/test-context", tester, "/usr/local/bin/python", "-c", PYTEST_BOOTSTRAP,
                       "-q", "-p", "no:cacheprovider", "-p", "krb5-physical-proof", "--rootdir", "/test-context",
                       "-o", "addopts="]
     docker.run(*pytest_command, "--collect-only", "/test-context/" + TEST_MODULE,
