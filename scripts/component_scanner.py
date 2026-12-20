@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 from uuid import uuid4
@@ -63,12 +64,51 @@ def valid_filesystem_exception(value):
     return value["family"] == "os_error" or value["errno"] == "unavailable"
 
 
+def valid_grype_status(value):
+    required = {"returncode", "stdout_bytes", "stdout_sha256", "parse"}
+    optional = {"valid", "schema_version", "built", "error", "error_truncated"}
+    if (type(value) is not dict or any(type(key) is not str for key in value)
+            or not required <= value.keys() or value.keys() - required - optional
+            or type(value["returncode"]) is not int or not -64 <= value["returncode"] <= 255
+            or value["returncode"] == 0
+            or type(value["stdout_bytes"]) is not int or not 0 <= value["stdout_bytes"] <= 1024 * 1024
+            or type(value["stdout_sha256"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", value["stdout_sha256"])
+            or type(value["parse"]) is not str
+            or value["parse"] not in {"empty", "oversize", "invalid_json", "unexpected_shape", "status"}):
+        return False
+    if value["parse"] != "status":
+        return not value.keys() & optional
+    if ("valid" not in value or type(value["valid"]) is not bool
+            or "schema_version" in value and (type(value["schema_version"]) is not str
+            or not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", value["schema_version"]))
+            or ("error" in value) != ("error_truncated" in value)
+            or "error" in value and (type(value["error"]) is not str or len(value["error"]) > 80
+            or type(value["error_truncated"]) is not bool)):
+        return False
+    if "built" in value:
+        if type(value["built"]) is not str or len(value["built"]) > 40:
+            return False
+        try:
+            built = datetime.fromisoformat(value["built"].replace("Z", "+00:00"))
+            if built.tzinfo is None or built.utcoffset().total_seconds() != 0:
+                return False
+        except (ValueError, TypeError):
+            return False
+    return True
+
+
+def grype_status_context(value):
+    return (value["stage"] == "grype_prepare" and value["error_type"] == "GrypeRuntimeError"
+            and value["code"] == "nonzero" and value.get("prepare_phase") == "status"
+            and value["accepted"] is False)
+
+
 def validate_failure_diagnostic(value):
     """Failure diagnostics are a closed, unsigned schema with no exception payload."""
     required = {"schema", "kind", "status", "accepted", "stage", "error_type", "code", "secondary"}
     if type(value) is not dict or any(type(key) is not str for key in value) or \
             not required <= set(value) or set(value) - required - {"prepare_phase", "filesystem_reason",
-                                                                "filesystem_exception"} or \
+                                                                "filesystem_exception", "grype_status"} or \
             type(value["schema"]) is not int or type(value["accepted"]) is not bool or \
             any(type(value[key]) is not str for key in ("kind", "status", "stage", "error_type", "code")) or \
             type(value["secondary"]) is not list or \
@@ -79,7 +119,8 @@ def validate_failure_diagnostic(value):
             or value["prepare_phase"] not in FAILURE_PREPARE_PHASES)
             or "filesystem_reason" in value and (type(value["filesystem_reason"]) is not str
             or value["filesystem_reason"] not in FAILURE_FILESYSTEM_REASONS)
-            or "filesystem_exception" in value and not valid_filesystem_exception(value["filesystem_exception"])):
+            or "filesystem_exception" in value and not valid_filesystem_exception(value["filesystem_exception"])
+            or "grype_status" in value and not valid_grype_status(value["grype_status"])):
         raise ValueError("Invalid unsigned scanner failure diagnostic")
     if "prepare_phase" in value and (value["error_type"] != "GrypeRuntimeError" or
             value["stage"] != "grype_prepare") or \
@@ -87,7 +128,8 @@ def validate_failure_diagnostic(value):
             value["code"] != "filesystem") or \
             "filesystem_exception" in value and (value["stage"] != "grype_prepare"
             or value["error_type"] != "GrypeRuntimeError" or value["code"] != "filesystem"
-            or "prepare_phase" not in value or value.get("filesystem_reason") != "syscall"):
+            or "prepare_phase" not in value or value.get("filesystem_reason") != "syscall") or \
+            "grype_status" in value and not grype_status_context(value):
         raise ValueError("Invalid unsigned scanner failure diagnostic")
     if value["schema"] != 1 or value["kind"] != "image-scan-failure" or value["status"] != "diagnostic-only" or \
             value["accepted"] or \
@@ -153,6 +195,13 @@ class FailureDiagnostic:
                             and code == "filesystem" and type(reason) is str and reason == "syscall"
                             and valid_filesystem_exception(detail)):
                         self.first["filesystem_exception"] = dict(detail)
+                    try:
+                        detail = attributes.get("grype_status")
+                        context = {**self.first, "accepted": False}
+                        if grype_status_context(context) and valid_grype_status(detail):
+                            self.first["grype_status"] = dict(detail)
+                    except BaseException:
+                        pass  # The first refusal survives failure of its optional snapshot.
 
     @contextmanager
     def context(self, context):
@@ -171,6 +220,8 @@ class FailureDiagnostic:
         self.capture(primary)
         value = {"schema": 1, "kind": "image-scan-failure", "status": "diagnostic-only", "accepted": False,
                  **self.first, "secondary": sorted(self.secondary)}
+        has_status = "grype_status" in value
+        status = value.pop("grype_status", None)
         if "filesystem_exception" in value:
             previous = {key: item for key, item in value.items() if key != "filesystem_exception"}
             validate_failure_diagnostic(previous)
@@ -181,6 +232,17 @@ class FailureDiagnostic:
                     or len((json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")) > 2048):
                 value = previous
         validate_failure_diagnostic(value)
+        if has_status:
+            candidate = {**value, "grype_status": status}
+            try:
+                validate_failure_diagnostic(candidate)
+                within_budget = len((json.dumps(candidate, sort_keys=True, separators=(",", ":")) + "\n")
+                                    .encode("ascii")) <= 2048
+            except BaseException:
+                pass  # Omit only optional detail; the original base was validated above.
+            else:
+                if within_budget:
+                    value = candidate
         data = (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
         parent = Path(output)
         before = parent.lstat()

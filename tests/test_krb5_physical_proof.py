@@ -22,14 +22,103 @@ MANIFEST = "sha256:" + "a" * 64
 CONFIG = "sha256:" + "b" * 64
 
 
-def manifest_records(architecture="amd64"):
-    return [{"Descriptor": {"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": MANIFEST,
+def observed_oci_manifest_record():
+    """Literal public Docker record from PR37 attempt 1; independent of retained artifacts."""
+    record = {'Descriptor': {'digest': 'sha256:36cfc34f83827376c65008785f9be4be7928cfc9ac6c211f891b5380c15e4f5c',
+                    'mediaType': 'application/vnd.oci.image.manifest.v1+json',
+                    'platform': {'architecture': 'amd64', 'os': 'linux'},
+                    'size': 1921},
+     'OCIManifest': {'annotations': {'com.docker.official-images.bashbrew.arch': 'amd64',
+                                          'org.opencontainers.image.base.digest': (
+                                              'sha256:0f49f331d9212aff11b932863be4eb01cdf962969aa86dab7d1ee21ac6f5f52b'),
+                                     'org.opencontainers.image.base.name': 'alpine:3.24',
+                                     'org.opencontainers.image.created': '2026-12-08T18:11:25Z',
+                                     'org.opencontainers.image.revision': '6a281cfd65917e30ce60ab1398cf98e1e661c124',
+                                     'org.opencontainers.image.source': 'https://github.com/docker-library/golang.git#6a281cfd65917e30ce60ab1398cf98e1e661c124:1.27/alpine3.24',
+                                     'org.opencontainers.image.url': 'https://hub.docker.com/_/golang',
+                                     'org.opencontainers.image.version': '1.27.5-alpine3.24'},
+                     'config': {'digest': 'sha256:3eb57f1b6adebd88f6afa0ff32e7071071e3155c5bc6354b2997e993652b81dc',
+                                'mediaType': 'application/vnd.oci.image.config.v1+json',
+                                'size': 2192},
+                     'layers': [{'digest': 'sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17',
+                                 'mediaType': 'application/vnd.oci.image.layer.v1.tar+gzip',
+                                 'size': 3853673},
+                                {'digest': 'sha256:72f614bf3966409bd2ca80488bd492f9bf3a8f2d66f7d1b4404ded9f7ca83924',
+                                 'mediaType': 'application/vnd.oci.image.layer.v1.tar+gzip',
+                                 'size': 244488},
+                                {'digest': 'sha256:690722e8f1df5048295007d73ea58a54f9aa14d3b57620d0c399b4aea0e5ad19',
+                                 'mediaType': 'application/vnd.oci.image.layer.v1.tar+gzip',
+                                 'size': 71307713},
+                                {'digest': 'sha256:9f2118ea6240aa9991ee11cc0aad94c98c666be58034065bbea453eef898e8ca',
+                                 'mediaType': 'application/vnd.oci.image.layer.v1.tar+gzip',
+                                 'size': 126},
+                                {'digest': 'sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1',
+                                 'mediaType': 'application/vnd.oci.image.layer.v1.tar+gzip',
+                                 'size': 32}],
+                     'mediaType': 'application/vnd.oci.image.manifest.v1+json',
+                     'schemaVersion': 2}}
+    record['Ref'] = (
+        'docker.io/library/golang:1.27.5-'
+        'alpine3.24@sha256:36cfc34f83827376c65008785f9be4be7928cfc9ac6c211f891b5380c15e4f5c'
+    )
+    record['Raw'] = (
+        'ewogICJzY2hlbWFWZXJzaW9uIjogMiwKICAibWVkaWFUeXBlIjogImFwcGxpY2F0aW9uL3ZuZC5vY2kuaW1hZ2UubWFuaWZl'
+        'c3QudjEranNvbiIsCiAgImNvbmZpZyI6IHsKICAgICJtZWRpYVR5cGUiOiAiYXBwbGljYXRpb24vdm5kLm9jaS5pbWFnZS5j'
+        'b25maWcudjEranNvbiIsCiAgICAiZGlnZXN0IjogInNoYTI1NjozZWI1N2YxYjZhZGViZDg4ZjZhZmEwZmYzMmU3MDcxMDcx'
+        'ZTMxNTVjNWJjNjM1NGIyOTk3ZTk5MzY1MmI4MWRjIiwKICAgICJzaXplIjogMjE5MgogIH0sCiAgImxheWVycyI6IFsKICAg'
+        'IHsKICAgICAgIm1lZGlhVHlwZSI6ICJhcHBsaWNhdGlvbi92bmQub2NpLmltYWdlLmxheWVyLnYxLnRhcitnemlwIiwKICAg'
+        'ICAgImRpZ2VzdCI6ICJzaGEyNTY6ODgxZmM5MzI5MzllZmVmMDRjYTEyMGFkNDRiYmQyYzA5MTc4NTFlYjI0N2FhNDk5NTQy'
+        'OGFmYjFlODBlZGUxNyIsCiAgICAgICJzaXplIjogMzg1MzY3MwogICAgfSwKICAgIHsKICAgICAgIm1lZGlhVHlwZSI6ICJh'
+        'cHBsaWNhdGlvbi92bmQub2NpLmltYWdlLmxheWVyLnYxLnRhcitnemlwIiwKICAgICAgImRpZ2VzdCI6ICJzaGEyNTY6NzJm'
+        'NjE0YmYzOTY2NDA5YmQyY2E4MDQ4OGJkNDkyZjliZjNhOGYyZDY2ZjdkMWI0NDA0ZGVkOWY3Y2E4MzkyNCIsCiAgICAgICJz'
+        'aXplIjogMjQ0NDg4CiAgICB9LAogICAgewogICAgICAibWVkaWFUeXBlIjogImFwcGxpY2F0aW9uL3ZuZC5vY2kuaW1hZ2Uu'
+        'bGF5ZXIudjEudGFyK2d6aXAiLAogICAgICAiZGlnZXN0IjogInNoYTI1Njo2OTA3MjJlOGYxZGY1MDQ4Mjk1MDA3ZDczZWE1'
+        'OGE1NGY5YWExNGQzYjU3NjIwZDBjMzk5YjRhZWEwZTVhZDE5IiwKICAgICAgInNpemUiOiA3MTMwNzcxMwogICAgfSwKICAg'
+        'IHsKICAgICAgIm1lZGlhVHlwZSI6ICJhcHBsaWNhdGlvbi92bmQub2NpLmltYWdlLmxheWVyLnYxLnRhcitnemlwIiwKICAg'
+        'ICAgImRpZ2VzdCI6ICJzaGEyNTY6OWYyMTE4ZWE2MjQwYWE5OTkxZWUxMWNjMGFhZDk0Yzk4YzY2NmJlNTgwMzQwNjViYmVh'
+        'NDUzZWVmODk4ZThjYSIsCiAgICAgICJzaXplIjogMTI2CiAgICB9LAogICAgewogICAgICAibWVkaWFUeXBlIjogImFwcGxp'
+        'Y2F0aW9uL3ZuZC5vY2kuaW1hZ2UubGF5ZXIudjEudGFyK2d6aXAiLAogICAgICAiZGlnZXN0IjogInNoYTI1Njo0ZjRmYjcw'
+        'MGVmNTQ0NjFjZmEwMjU3MWFlMGRiOWEwZGMxZTBjZGI1NTc3NDg0YTZkNzVlNjhkYzM4ZThhY2MxIiwKICAgICAgInNpemUi'
+        'OiAzMgogICAgfQogIF0sCiAgImFubm90YXRpb25zIjogewogICAgImNvbS5kb2NrZXIub2ZmaWNpYWwtaW1hZ2VzLmJhc2hi'
+        'cmV3LmFyY2giOiAiYW1kNjQiLAogICAgIm9yZy5vcGVuY29udGFpbmVycy5pbWFnZS5iYXNlLmRpZ2VzdCI6ICJzaGEyNTY6'
+        'MGY0OWYzMzFkOTIxMmFmZjExYjkzMjg2M2JlNGViMDFjZGY5NjI5NjlhYTg2ZGFiN2QxZWUyMWFjNmY1ZjUyYiIsCiAgICAi'
+        'b3JnLm9wZW5jb250YWluZXJzLmltYWdlLmJhc2UubmFtZSI6ICJhbHBpbmU6My4yNCIsCiAgICAib3JnLm9wZW5jb250YWlu'
+        'ZXJzLmltYWdlLmNyZWF0ZWQiOiAiMjAyNi0xMi0wOFQxODoxMToyNVoiLAogICAgIm9yZy5vcGVuY29udGFpbmVycy5pbWFn'
+        'ZS5yZXZpc2lvbiI6ICI2YTI4MWNmZDY1OTE3ZTMwY2U2MGFiMTM5OGNmOThlMWU2NjFjMTI0IiwKICAgICJvcmcub3BlbmNv'
+        'bnRhaW5lcnMuaW1hZ2Uuc291cmNlIjogImh0dHBzOi8vZ2l0aHViLmNvbS9kb2NrZXItbGlicmFyeS9nb2xhbmcuZ2l0IzZh'
+        'MjgxY2ZkNjU5MTdlMzBjZTYwYWIxMzk4Y2Y5OGUxZTY2MWMxMjQ6MS4yNy9hbHBpbmUzLjI0IiwKICAgICJvcmcub3BlbmNv'
+        'bnRhaW5lcnMuaW1hZ2UudXJsIjogImh0dHBzOi8vaHViLmRvY2tlci5jb20vXy9nb2xhbmciLAogICAgIm9yZy5vcGVuY29u'
+        'dGFpbmVycy5pbWFnZS52ZXJzaW9uIjogIjEuMjcuNS1hbHBpbmUzLjI0IgogIH0KfQ=='
+    )
+    return record
+
+
+def test_observed_native_oci_manifest_preserves_all_three_identity_roles():
+    record = observed_oci_manifest_record()
+    snapshot = json.dumps(record, sort_keys=True, indent=2).encode() + b"\n"
+    assert hashlib.sha256(snapshot).hexdigest() == (
+        "5402be0b1926938839c0240c5adb4a8c193961f9f3d848319816782ef0f68a0d")
+    assert PROOF.platform_identity([record], "amd64") == {
+        "go_index_digest": PROOF.INDEX_DIGEST,
+        "go_platform_manifest_digest": "sha256:36cfc34f83827376c65008785f9be4be7928cfc9ac6c211f891b5380c15e4f5c",
+        "go_config_digest": "sha256:3eb57f1b6adebd88f6afa0ff32e7071071e3155c5bc6354b2997e993652b81dc",
+    }
+
+
+def manifest_records(architecture="amd64", representation="SchemaV2Manifest"):
+    media, config_media = {
+        "SchemaV2Manifest": ("application/vnd.docker.distribution.manifest.v2+json",
+                             "application/vnd.docker.container.image.v1+json"),
+        "OCIManifest": ("application/vnd.oci.image.manifest.v1+json", "application/vnd.oci.image.config.v1+json"),
+    }[representation]
+    return [{"Descriptor": {"mediaType": media, "digest": MANIFEST,
                              "platform": {"os": "linux", "architecture": architecture}},
-             "SchemaV2Manifest": {"schemaVersion": 2, "config": {"digest": CONFIG}}}]
+             representation: {"schemaVersion": 2, "mediaType": media,
+                              "config": {"mediaType": config_media, "digest": CONFIG}}}]
 
 
-def docker_records(mode, architecture="amd64"):
-    identity = PROOF.platform_identity(manifest_records(architecture), architecture)
+def docker_records(mode, architecture="amd64", representation="SchemaV2Manifest"):
+    identity = PROOF.platform_identity(manifest_records(architecture, representation), architecture)
     image = {"Id": CONFIG, "Os": "linux", "Architecture": architecture,
              "RepoDigests": ["golang@" + PROOF.INDEX_DIGEST]}
     container = {"Image": CONFIG}
@@ -37,17 +126,133 @@ def docker_records(mode, architecture="amd64"):
         image.update(Id=PROOF.INDEX_DIGEST,
                      Descriptor={"mediaType": "application/vnd.oci.image.index.v1+json", "digest": PROOF.INDEX_DIGEST})
         container.update(Image=PROOF.INDEX_DIGEST,
-                         ImageManifestDescriptor=manifest_records(architecture)[0]["Descriptor"])
+                         ImageManifestDescriptor=manifest_records(architecture, representation)[0]["Descriptor"])
     return image, container, identity
 
 
 @pytest.mark.parametrize("architecture", ["amd64", "arm64"])
 @pytest.mark.parametrize("mode", ["classic-config", "containerd-index"])
-def test_each_closed_storage_mode_binds_distinct_index_native_manifest_and_configuration(architecture, mode):
-    image, container, identity = docker_records(mode, architecture)
+@pytest.mark.parametrize("representation", ["SchemaV2Manifest", "OCIManifest"])
+def test_each_closed_storage_mode_binds_distinct_index_native_manifest_and_configuration(
+        architecture, mode, representation):
+    image, container, identity = docker_records(mode, architecture, representation)
     assert PROOF.image_identity(image, container, identity, architecture) == mode
     assert identity == {"go_index_digest": PROOF.INDEX_DIGEST,
                         "go_platform_manifest_digest": MANIFEST, "go_config_digest": CONFIG}
+
+
+@pytest.mark.parametrize("representation", ["SchemaV2Manifest", "OCIManifest"])
+@pytest.mark.parametrize("defect", ["dual", "dual-null", "missing", "unknown", "extra-unknown", "not-object",
+                                   "bool-schema", "string-schema", "float-schema", "descriptor-media",
+                                   "body-media", "config-media", "malformed-platform", "malformed-config"])
+def test_native_manifest_representation_and_media_contract_is_closed(representation, defect):
+    records = manifest_records(representation=representation)
+    record = records[0]
+    manifest = record[representation]
+    other = "OCIManifest" if representation == "SchemaV2Manifest" else "SchemaV2Manifest"
+    if defect in {"dual", "dual-null"}:
+        record[other] = copy.deepcopy(manifest) if defect == "dual" else None
+    elif defect == "missing":
+        record.pop(representation)
+    elif defect == "unknown":
+        record["UnknownManifest"] = record.pop(representation)
+    elif defect == "extra-unknown":
+        record["UnknownManifest"] = copy.deepcopy(manifest)
+    elif defect == "not-object":
+        record[representation] = []
+    elif defect in {"bool-schema", "string-schema", "float-schema"}:
+        manifest["schemaVersion"] = {"bool-schema": True, "string-schema": "2", "float-schema": 2.0}[defect]
+    elif defect == "descriptor-media":
+        record["Descriptor"]["mediaType"] = "application/vnd.oci.image.index.v1+json"
+    elif defect == "body-media":
+        manifest["mediaType"] = "application/vnd.oci.image.index.v1+json"
+    elif defect == "config-media":
+        manifest["config"]["mediaType"] = manifest["mediaType"]
+    elif defect == "malformed-platform":
+        record["Descriptor"]["platform"] = []
+    else:
+        manifest["config"] = []
+    with pytest.raises(ValueError):
+        PROOF.platform_identity(records, "amd64")
+
+
+@pytest.mark.parametrize("defect", ["raw-type", "raw-base64", "raw-hash", "raw-json", "raw-body",
+                                   "config-digest", "native-platform", "representation", "dual", "index-role"])
+def test_observed_oci_record_refuses_malformed_ambiguous_or_unbound_identity(defect):
+    record = observed_oci_manifest_record()
+    if defect == "raw-type":
+        record["Raw"] = None
+    elif defect == "raw-base64":
+        record["Raw"] += "!"
+    elif defect == "raw-hash":
+        record["Raw"] = PROOF.base64.b64encode(b"{}").decode()
+    elif defect == "raw-json":
+        raw = b"not json"
+        record["Raw"] = PROOF.base64.b64encode(raw).decode()
+        record["Descriptor"]["digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+    elif defect == "raw-body":
+        record["OCIManifest"]["annotations"]["org.opencontainers.image.version"] = "different"
+    elif defect == "config-digest":
+        record["OCIManifest"]["config"]["digest"] = CONFIG
+    elif defect == "native-platform":
+        record["Descriptor"]["platform"]["architecture"] = "arm64"
+    elif defect == "representation":
+        record["SchemaV2Manifest"] = record.pop("OCIManifest")
+    elif defect == "dual":
+        record["SchemaV2Manifest"] = copy.deepcopy(record["OCIManifest"])
+    else:
+        record["OCIManifest"]["config"]["digest"] = PROOF.INDEX_DIGEST
+    with pytest.raises(ValueError):
+        PROOF.platform_identity([record], "amd64")
+
+
+def test_native_manifest_does_not_accept_an_unknown_architecture():
+    with pytest.raises(ValueError, match="unsupported_native_architecture"):
+        PROOF.platform_identity(manifest_records(), "mips64")
+
+
+@pytest.mark.parametrize("defect", ["schema-float", "schema-exponent", "nested-bool-int", "nested-float-int",
+                                   "duplicate-root", "duplicate-nested", "nan", "infinity", "negative-infinity"])
+def test_hash_bound_raw_manifest_requires_unambiguous_json_and_preserves_nested_types(defect):
+    record = observed_oci_manifest_record()
+    manifest = record["OCIManifest"]
+    if defect.startswith("nested-"):
+        # A synthetic nested size=1 baseline makes Python's True == 1 weakness observable.
+        manifest["layers"][0]["size"] = 1
+    raw = json.dumps(manifest, separators=(",", ":")).encode()
+    if defect in {"schema-float", "schema-exponent"}:
+        needle = b'"schemaVersion":2}'
+        replacement = b'"schemaVersion":2.0}' if defect == "schema-float" else b'"schemaVersion":2e0}'
+    elif defect.startswith("nested-"):
+        needle = b'"size":1}'
+        replacement = b'"size":true}' if defect == "nested-bool-int" else b'"size":1.0}'
+    elif defect == "duplicate-root":
+        needle = b'"schemaVersion":2}'
+        replacement = b'"schemaVersion":2,"schemaVersion":2}'
+    elif defect == "duplicate-nested":
+        needle = b'"size":2192}'
+        replacement = b'"size":2192,"size":2192}'
+    else:
+        needle = b'"size":2192}'
+        constant = {"nan": b"NaN", "infinity": b"Infinity", "negative-infinity": b"-Infinity"}[defect]
+        replacement = b'"size":' + constant + b'}'
+    assert raw.count(needle) == 1
+    raw = raw.replace(needle, replacement, 1)
+    record["Raw"] = PROOF.base64.b64encode(raw).decode()
+    record["Descriptor"]["digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+    assert type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 2
+    if defect.startswith("nested-"):
+        assert type(manifest["layers"][0]["size"]) is int
+    with pytest.raises(ValueError, match="go_raw_manifest_(invalid|mismatch)"):
+        PROOF.platform_identity([record], "amd64")
+
+
+@pytest.mark.parametrize("value", [float("nan"), object()])
+def test_expanded_manifest_canonicalization_error_is_a_refusal(value):
+    record = observed_oci_manifest_record()
+    record["OCIManifest"]["layers"][0]["size"] = value
+    with pytest.raises(ValueError, match="go_raw_manifest_invalid"):
+        PROOF.platform_identity([record], "amd64")
 
 
 @pytest.mark.parametrize("defect", ["duplicate", "wrong-os", "wrong-arch", "config-is-index", "config-is-manifest",

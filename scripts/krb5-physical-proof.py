@@ -319,22 +319,62 @@ def read_private_result(choice):
 
 
 def platform_identity(records, architecture):
+    require(architecture in {"amd64", "arm64"}, "unsupported_native_architecture")
     require(type(records) is list, "go_index_manifest_list_required")
+
+    def unique_raw_object(pairs):
+        value = {}
+        for key, entry in pairs:
+            require(key not in value, "go_raw_manifest_invalid")
+            value[key] = entry
+        return value
+
+    def validate_manifest(manifest, descriptor_media, manifest_media, config_media):
+        require(type(manifest) is dict and type(manifest.get("schemaVersion")) is int
+                and manifest["schemaVersion"] == 2, "go_native_manifest_missing")
+        require(descriptor_media == manifest.get("mediaType") == manifest_media,
+                "go_native_manifest_media_mismatch")
+        require(type(manifest.get("config")) is dict and digest(manifest["config"].get("digest")),
+                "go_config_digest_missing")
+        require(manifest["config"].get("mediaType") == config_media, "go_config_media_mismatch")
+
     selected = []
     for record in records:
         require(type(record) is dict and type(record.get("Descriptor")) is dict, "go_manifest_record_invalid")
         descriptor = record["Descriptor"]
         target = descriptor.get("platform", {})
+        require(type(target) is dict, "go_platform_record_invalid")
         if target.get("os") == "linux" and target.get("architecture") == architecture:
             require(target.get("variant", "") in ({"", "v8"} if architecture == "arm64" else {""}),
                     "go_platform_variant_invalid")
             require(descriptor.get("mediaType") in MANIFEST_MEDIA and digest(descriptor.get("digest")),
                     "go_platform_descriptor_invalid")
-            manifest = record.get("SchemaV2Manifest")
-            require(type(manifest) is dict and manifest.get("schemaVersion") == 2,
-                    "go_native_manifest_missing")
-            require(type(manifest.get("config")) is dict and digest(manifest["config"].get("digest")),
-                    "go_config_digest_missing")
+            representations = {"SchemaV2Manifest": ("application/vnd.docker.distribution.manifest.v2+json",
+                                                     "application/vnd.docker.container.image.v1+json"),
+                               "OCIManifest": ("application/vnd.oci.image.manifest.v1+json",
+                                               "application/vnd.oci.image.config.v1+json")}
+            present = set(record) & representations.keys()
+            require(len(present) == 1 and set(record) <= {"Ref", "Descriptor", "Raw", *representations},
+                    "go_native_manifest_representation_invalid")
+            representation, = present
+            manifest_media, config_media = representations[representation]
+            manifest = record[representation]
+            validate_manifest(manifest, descriptor["mediaType"], manifest_media, config_media)
+            if "Raw" in record:
+                require(type(record["Raw"]) is str, "go_raw_manifest_invalid")
+                try:
+                    raw = base64.b64decode(record["Raw"], validate=True)
+                    decoded = json.loads(raw, object_pairs_hook=unique_raw_object,
+                                         parse_constant=lambda _: require(False, "go_raw_manifest_invalid"))
+                    validate_manifest(decoded, descriptor["mediaType"], manifest_media, config_media)
+                    expanded_bytes = json.dumps(manifest, sort_keys=True, separators=(",", ":"),
+                                                ensure_ascii=True, allow_nan=False)
+                    decoded_bytes = json.dumps(decoded, sort_keys=True, separators=(",", ":"),
+                                               ensure_ascii=True, allow_nan=False)
+                except (TypeError, ValueError) as error:
+                    raise ValueError("go_raw_manifest_invalid") from error
+                require("sha256:" + sha256(raw) == descriptor["digest"] and decoded_bytes == expanded_bytes,
+                        "go_raw_manifest_mismatch")
             selected.append((descriptor["digest"], manifest["config"]["digest"]))
     require(len(selected) == 1, "go_native_manifest_ambiguous")
     manifest_digest, config_digest = selected[0]
