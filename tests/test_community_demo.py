@@ -25,7 +25,7 @@ def test_demo_is_one_public_source_build_without_credentials_or_backend():
     assert set(document["services"]) == {"frontend"}
     frontend = document["services"]["frontend"]
     assert frontend["build"] == {"context": "./frontend", "dockerfile": "Dockerfile"}
-    assert frontend["image"] == "shadai-community-demo:local"
+    assert "image" not in frontend
     assert frontend["pull_policy"] == "build"
     assert frontend["ports"] == [{"target": 8080, "published": "8080", "host_ip": "127.0.0.1", "protocol": "tcp"}]
     assert frontend["networks"] == ["demo"]

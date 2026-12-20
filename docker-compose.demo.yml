@@ -2,7 +2,6 @@ name: shadai-community-demo
 
 services:
   frontend:
-    image: shadai-community-demo:local
     pull_policy: build
     build:
       context: ./frontend
