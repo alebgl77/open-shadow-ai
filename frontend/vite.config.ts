@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 import { literalWatchPolicy } from './tooling/watch-policy'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), literalWatchPolicy()],
   build: { rollupOptions: { output: { manualChunks: { framework: ['react', 'react-dom', 'react-router-dom'] } } } },
   resolve: {
@@ -14,11 +14,11 @@ export default defineConfig({
   },
   server: {
     watch: { disableGlobbing: true },
-    proxy: {
+    proxy: mode === 'demo' ? undefined : {
       '/api': {
         target: 'http://localhost:8443',
         changeOrigin: true,
       },
     },
   },
-})
+}))

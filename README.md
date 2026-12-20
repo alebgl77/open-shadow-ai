@@ -12,22 +12,41 @@
 
 Understand which AI services and tools appear in your environment, where each signal came from, and what it can actually prove. Bring together network metadata, endpoint inventory and Microsoft directory signals in an interface built for investigation.
 
-[Try the interface](#try-the-interface) · [Enterprise evaluation guide](docs/enterprise-evaluation.md) · [Deploy](#get-started) · [Documentation](docs/README.md)
+[**Try the demo**](#try-the-interface) · [**Prepare Netskope/Zscaler**](docs/community-quickstart.md#prepare-a-linux-kit)
+
+[Enterprise evaluation guide](docs/enterprise-evaluation.md) · [Documentation](docs/README.md)
 
 > Early-stage software for evaluation and controlled pilots. Each deployment serves one organization. Qualify your own infrastructure before production use.
 
 ## Try the interface
 
-Follow a 15-minute review with synthetic data. You need Git and **Node.js 22.22.2+ (22.x)**. The demo runs locally without Docker, credentials or access to your directory and devices.
+From a fresh Git clone, use an existing Docker Engine with Compose v2 to start the standalone demo:
 
 ```bash
 git clone https://github.com/alebgl77/open-shadow-ai.git
-cd open-shadow-ai/frontend
+cd open-shadow-ai
+docker compose -f docker-compose.demo.yml up --build -d
+```
+
+Open [127.0.0.1:8080](http://127.0.0.1:8080). Only the maintained frontend runs on a dedicated bridge network, published only at `127.0.0.1:8080`. No tenants are configured; browser API connections are blocked by `connect-src 'none'`, and `/api` routes return 404. The build downloads public images, npm packages and security inputs. Runtime uses fictional fixtures for nine source types, usage, governance and cartography, with no backend, stores, collectors, keys or real account. This demonstrates the interface, not ingestion, throughput or live provider interoperability.
+
+Direct links, reloads and exiting the demo stay standalone. Use the reset control to restore fixtures; edits reset on refresh. Stop this demo project with:
+
+```bash
+docker compose -f docker-compose.demo.yml down
+```
+
+For the Node alternative, start from the same checkout root with **Node.js 22.22.2+ (22.x)**:
+
+```bash
+cd frontend
 npm ci
 npm run demo
 ```
 
-1. Open `/demo` at the address printed by the development server. On the **Dashboard**, compare 7, 30 and 90 days of new discoveries. Move the slider to inspect a UTC date. Check how many events actually report a model, tokens or a cost before interpreting totals. Open **Sources & coverage** to see what each source can establish.
+This dedicated demo server has no API proxy. Follow the [community quickstart](docs/community-quickstart.md) for both paths.
+
+1. Open `/demo` at the Compose address above or the address printed by the Node demo server. On the **Dashboard**, compare 7, 30 and 90 days of new discoveries. Move the slider to inspect a UTC date. Check how many events actually report a model, tokens or a cost before interpreting totals. Open **Sources & coverage** to see what each source can establish.
 2. In **Discoveries**, compare **Perplexity** (a DNS lookup) with **Ollama** (an endpoint signal). Inspect provenance and separate evidence of presence from evidence of actual use.
 3. Open **Policies** and select **Expired approvals to review**. Follow `catalog-5` to find Ollama. Check the catalog ID in the discovery and compare the expired pilot with the superseded approval. Look up Ollama in **AI catalog** to see how the tool is identified. Use the [enterprise evaluation guide](docs/enterprise-evaluation.md) to plan a pilot.
 
@@ -57,9 +76,17 @@ See the footprint. Understand the risk. Keep control. The [six-step roadmap (Eng
 
 If you ran the demo, stop it and return to the repository root. Skip the `git clone` and `cd open-shadow-ai` lines below if you already have the checkout.
 
-Prerequisites: Git, Python 3.12+ and a working Docker Engine with Compose v2. No Docker runtime is bundled. The initial interface binds to localhost over HTTP; remote agents require an HTTPS reverse proxy.
+For a Linux production kit, use Git **2.45+**, Python **3.12+** with `venv`, and the explicitly installed hash-locked PyYAML preparation dependency:
 
-For a Linux server with Docker Compose, use the [production deployment guide](docs/linux-production.md) for offline release preparation, TLS, staged collector activation and recovery.
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements/community.lock
+.venv/bin/python scripts/community-setup.py --output "$HOME/shadai-production"
+```
+
+The offline wizard supports English by default and French with `--lang fr`. It asks for public settings for **both Netskope and Zscaler**, creates a **new** sealed kit, and never requests keys, passwords or private certificates. It does not install Docker, change the firewall or systemd, or start production services. Keep the public configuration for upgrades. See the [community quickstart](docs/community-quickstart.md#prepare-a-linux-kit) for existing-installation UUID preservation and advanced settings, then the [production deployment guide](docs/linux-production.md) for certificates, core keys, enrollment and staged activation.
+
+For the existing local full-stack pilot below, prerequisites are Git, Python 3.12+ and a working Docker Engine with Compose v2. No Docker runtime is bundled. This pilot interface binds to localhost over HTTP; remote agents require an HTTPS reverse proxy.
 
 ```bash
 set -e

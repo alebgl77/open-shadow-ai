@@ -8,6 +8,8 @@
 | Français | [Guide de mise en œuvre pour experts](fr/README.md) | [README français](../README.fr.md) |
 | 简体中文 | [专家实施手册](zh-CN/README.md) | [中文 README](../README.zh-CN.md) |
 
+[Community quickstart: demo or offline Linux kit](community-quickstart.md) · [Démarrage communautaire : démo ou kit Linux hors ligne](community-quickstart.fr.md) · [社区快速开始：演示或离线 Linux 套件（英文）](community-quickstart.md)
+
 [Enterprise evaluation guide](enterprise-evaluation.md) · [Guide d'évaluation DSI (en anglais)](enterprise-evaluation.md) · [企业评估指南（英文）](enterprise-evaluation.md)
 
 [Linux production deployment with Docker Compose (English reference)](linux-production.md) · [Déploiement Linux en production avec Docker Compose (référence en anglais)](linux-production.md)
@@ -46,6 +48,8 @@ Commencez par le guide dans votre langue, puis suivez ces références dans l'or
 | 7 | [Roadmap and future delivery gates](roadmap.md) | [Roadmap et critères des étapes futures](fr/roadmap.md) | [路线图与后续交付条件](zh-CN/roadmap.md) |
 
 ## Language coverage / Couverture linguistique / 语言覆盖范围
+
+The community setup wizard supports English and French. / L’assistant communautaire propose l’anglais et le français. / 社区设置向导支持英语和法语。
 
 Technical commands, configuration keys, raw source values and machine/API identifiers remain literal. The console offers English, French and Simplified Chinese before and after sign-in. Its validated browser-local preference is independent of authentication; absent or blocked storage defaults to English. Historical audits, validation records and changelogs retain their stated language and source-specific scope. Existing motion diagrams contain illustrative French labels and synthetic data.
 

@@ -592,16 +592,25 @@ LINUX_PRODUCTION_STEPS = (
     "          python -m pip install --only-binary=:all: --require-hashes -r requirements/development.txt\n"
     "          python -m pip install --no-deps --no-build-isolation .\n"
     "          python -I -m shadai.deploy.production --help\n"
+    "          python -I -m shadai.deploy.community --help\n"
     "      - name: Verify actual Linux production Compose TLS boundary\n"
     "        env:\n"
     '          SHADAI_LINUX_PRODUCTION_DOCKER: "1"\n'
+    '          SHADAI_COMMUNITY_DEMO_DOCKER: "1"\n'
     "        run: |\n"
     '          SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE="$(docker image inspect --format \'{{.Id}}\' '
     'open-shadow-ai-frontend)"\n'
     '          SHADAI_PRODUCTION_TEST_PYTHON_IMAGE="$(docker image inspect --format \'{{.Id}}\' '
     'open-shadow-ai-integration-test)"\n'
     "          export SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE SHADAI_PRODUCTION_TEST_PYTHON_IMAGE\n"
-    "          python -m pytest -q -p no:cacheprovider tests/test_linux_production_compose.py\n"
+    '          export SHADAI_COMMUNITY_DEMO_IMAGE_ID="$SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE"\n'
+    "          python -m pytest -q -p no:cacheprovider tests/test_linux_production_compose.py "
+    "tests/test_community_demo.py\n"
+)
+COMMUNITY_DEMO_BROWSER_STEP = (
+    "      - name: Verify standalone community demo isolation in Chromium\n"
+    "        working-directory: frontend\n"
+    "        run: npm run test:community-demo\n"
 )
 
 
@@ -659,6 +668,26 @@ def test_workflow_linux_production_proof_is_installed_mandatory_and_uses_local_i
     assert not any({"if", "continue-on-error"} & step.keys() for step in steps[:build_index + 3])
 
 
+def test_workflow_standalone_demo_browser_proof_is_mandatory_and_reuses_the_production_build(workflow):
+    _, document = workflow
+    job = document["jobs"]["frontend"]
+    assert not {"if", "continue-on-error", "env"} & job.keys()
+    steps = job["steps"]
+    build = {"run": "npm run build", "working-directory": "frontend"}
+    production_demo = {
+        "name": "Verify the production demo in Chromium on desktop and mobile",
+        "working-directory": "frontend",
+        "run": './node_modules/.bin/playwright install --with-deps chromium --only-shell\n'
+               'node tooling/demo-smoke.mjs "$RUNNER_TEMP/osa-demo"\n',
+    }
+    standalone_demo = yaml.safe_load(COMMUNITY_DEMO_BROWSER_STEP)[0]
+    assert steps.count(build) == steps.count(production_demo) == steps.count(standalone_demo) == 1
+    index = steps.index(standalone_demo)
+    assert steps[index - 1] == production_demo
+    assert steps.index(build) < index - 1
+    assert steps[index + 1]["name"] == "Retain synthetic demo screenshots"
+
+
 def test_workflow_whole_source_preserves_every_original_command_guard_and_job(workflow):
     text, document = workflow
     start = text.index("      - name: Project finite qualification failure metadata\n")
@@ -698,6 +727,7 @@ def test_workflow_whole_source_preserves_every_original_command_guard_and_job(wo
         "        run: |\n"
         "          ./node_modules/.bin/playwright install --with-deps chromium --only-shell\n"
         '          node tooling/demo-smoke.mjs "$RUNNER_TEMP/osa-demo"\n'
+        + COMMUNITY_DEMO_BROWSER_STEP +
         "      - name: Retain synthetic demo screenshots\n"
         "        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4\n"
         "        if: always()\n"
@@ -738,11 +768,26 @@ def test_workflow_whole_source_preserves_every_original_command_guard_and_job(wo
     ("python -m pip install --no-deps --no-build-isolation .", "export PYTHONPATH=src"),
     ("          python -I -m shadai.deploy.production --help\n", ""),
     ("python -I -m shadai.deploy.production --help", "python -m shadai.deploy.production --help"),
+    ("          python -I -m shadai.deploy.community --help\n", ""),
+    ("python -I -m shadai.deploy.community --help", "python -m shadai.deploy.community --help"),
+    ("python -I -m shadai.deploy.community --help", "python -I -m shadai.deploy.community --help || true"),
+    ('SHADAI_COMMUNITY_DEMO_DOCKER: "1"', 'SHADAI_COMMUNITY_DEMO_DOCKER: "0"'),
+    ('          SHADAI_COMMUNITY_DEMO_DOCKER: "1"\n', ""),
+    ('          export SHADAI_COMMUNITY_DEMO_IMAGE_ID="$SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE"\n', ""),
+    ('export SHADAI_COMMUNITY_DEMO_IMAGE_ID="$SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE"',
+     'SHADAI_COMMUNITY_DEMO_IMAGE_ID="$SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE"'),
+    ('export SHADAI_COMMUNITY_DEMO_IMAGE_ID="$SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE"',
+     'export SHADAI_COMMUNITY_DEMO_IMAGE_ID=open-shadow-ai-frontend'),
+    ('export SHADAI_COMMUNITY_DEMO_IMAGE_ID="$SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE"',
+     'export SHADAI_COMMUNITY_DEMO_IMAGE_ID="$SHADAI_PRODUCTION_TEST_PYTHON_IMAGE"'),
     ('"$(docker image inspect --format \'{{.Id}}\' open-shadow-ai-frontend)"', 'open-shadow-ai-frontend'),
     ('"$(docker image inspect --format \'{{.Id}}\' open-shadow-ai-integration-test)"',
      'open-shadow-ai-integration-test'),
     ("open-shadow-ai-frontend)", "open-shadow-ai-frontend || true)"),
     ("tests/test_linux_production_compose.py", "tests/test_linux_production_compose.py -k 'not actual_linux_docker'"),
+    (" tests/test_community_demo.py", ""),
+    ("tests/test_community_demo.py", "tests/test_community_demo.py -k 'not actual_demo_container_runtime'"),
+    ("tests/test_community_demo.py", "tests/test_community_demo.py || true"),
 ])
 def test_linux_production_proof_security_weakening_cannot_be_normalized(workflow, before, after):
     text, _ = workflow
@@ -778,9 +823,53 @@ def test_linux_production_proof_must_occur_once_in_the_reviewed_build_position(w
 
 
 @pytest.mark.parametrize(("before", "after"), [
+    (COMMUNITY_DEMO_BROWSER_STEP, ""),
+    ("        working-directory: frontend\n", "        working-directory: .\n"),
+    ("        run: npm run test:community-demo\n", "        run: npm run test:community-demo || true\n"),
+    ("        run: npm run test:community-demo\n", "        run: npm run test:community-demo --if-present\n"),
+    ("        run: npm run test:community-demo\n",
+     "        run: npm run test:community-demo\n        continue-on-error: true\n"),
+    ("        run: npm run test:community-demo\n",
+     "        if: github.event_name == 'push'\n        run: npm run test:community-demo\n"),
+])
+def test_standalone_demo_browser_proof_weakening_cannot_be_normalized(workflow, before, after):
+    text, _ = workflow
+    weakened = COMMUNITY_DEMO_BROWSER_STEP.replace(before, after, 1)
+    assert weakened != COMMUNITY_DEMO_BROWSER_STEP
+    text = text.replace(COMMUNITY_DEMO_BROWSER_STEP, weakened, 1)
+    mutated = text, yaml.safe_load(text)
+    with pytest.raises(AssertionError):
+        test_workflow_standalone_demo_browser_proof_is_mandatory_and_reuses_the_production_build(mutated)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
+
+
+@pytest.mark.parametrize("placement", ["duplicate", "before-production-demo", "after-screenshots"])
+def test_standalone_demo_browser_proof_must_occur_once_in_the_reviewed_build_position(workflow, placement):
+    text, _ = workflow
+    if placement == "duplicate":
+        text = text.replace(COMMUNITY_DEMO_BROWSER_STEP, COMMUNITY_DEMO_BROWSER_STEP * 2, 1)
+    else:
+        text = text.replace(COMMUNITY_DEMO_BROWSER_STEP, "", 1)
+        if placement == "before-production-demo":
+            next_step = "      - name: Verify the production demo in Chromium on desktop and mobile\n"
+        else:
+            next_step = "      - name: Audit frontend runtime and retain tooling residuals\n"
+        assert text.count(next_step) == 1
+        text = text.replace(next_step, COMMUNITY_DEMO_BROWSER_STEP + next_step, 1)
+    mutated = text, yaml.safe_load(text)
+    with pytest.raises(AssertionError):
+        test_workflow_standalone_demo_browser_proof_is_mandatory_and_reuses_the_production_build(mutated)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
+
+
+@pytest.mark.parametrize(("before", "after"), [
     ("permissions:\n  contents: read\n", "permissions:\n  contents: write\n"),
     ("  compose-integration:\n", "  compose-integration:\n    if: github.event_name == 'push'\n"),
     ("  compose-integration:\n", "  compose-integration:\n    continue-on-error: true\n"),
+    ("  frontend:\n", "  frontend:\n    if: github.event_name == 'push'\n"),
+    ("  frontend:\n", "  frontend:\n    continue-on-error: true\n"),
     ("      - run: python scripts/integration-smoke.py\n",
      "      - run: python scripts/integration-smoke.py\n        continue-on-error: true\n"),
 ])

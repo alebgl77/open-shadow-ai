@@ -11,22 +11,41 @@
 
 Comprenez quels services et outils d'IA apparaissent dans votre environnement, d'où vient chaque signal et ce qu'il permet réellement d'établir. Rassemblez métadonnées réseau, inventaires des postes et signaux des annuaires Microsoft dans une interface d'investigation.
 
-[Essayer l'interface](#essayer-linterface) · [Guide d'évaluation DSI (en anglais)](docs/enterprise-evaluation.md) · [Déployer](#démarrage) · [Documentation](docs/README.md)
+[**Essayer la démo**](#essayer-linterface) · [**Préparer Netskope/Zscaler**](docs/community-quickstart.fr.md#préparer-un-kit-linux)
+
+[Guide d'évaluation DSI (en anglais)](docs/enterprise-evaluation.md) · [Documentation](docs/README.md)
 
 > Logiciel en phase initiale, destiné à l'évaluation et aux pilotes maîtrisés. Chaque déploiement dessert une seule organisation. Validez votre infrastructure avant tout usage en production.
 
 ## Essayer l'interface
 
-Suivez un parcours de revue de 15 minutes sur des données synthétiques. Il vous faut Git et **Node.js 22.22.2+ (22.x)**. La démonstration s'exécute en local, sans Docker, sans identifiants et sans accès à vos annuaires ni à vos postes.
+Depuis un nouveau clone Git, utilisez un Docker Engine existant avec Compose v2 pour lancer la démo autonome :
 
 ```bash
 git clone https://github.com/alebgl77/open-shadow-ai.git
-cd open-shadow-ai/frontend
+cd open-shadow-ai
+docker compose -f docker-compose.demo.yml up --build -d
+```
+
+Ouvrez [127.0.0.1:8080](http://127.0.0.1:8080). Seul le frontend maintenu s'exécute sur un réseau bridge dédié, avec une publication limitée à `127.0.0.1:8080`. Aucun tenant n'est configuré ; `connect-src 'none'` bloque les connexions API du navigateur et les routes `/api` renvoient 404. La construction télécharge des images publiques, des paquets npm et des entrées de sécurité. À l'exécution, des jeux de données fictifs couvrent neuf types de sources, les usages, la gouvernance et la cartographie, sans backend, stockage, collecteurs, clés ni compte réel. Ce parcours illustre l'interface ; il ne valide ni ingestion, ni débit, ni interopérabilité avec des fournisseurs réels.
+
+Les liens directs, rechargements et sorties de la démo restent autonomes. La commande de réinitialisation restaure les données fictives ; les modifications sont perdues au rafraîchissement. Arrêtez ce projet de démo avec :
+
+```bash
+docker compose -f docker-compose.demo.yml down
+```
+
+Pour l'alternative Node, partez de la racine du même clone avec **Node.js 22.22.2+ (22.x)** :
+
+```bash
+cd frontend
 npm ci
 npm run demo
 ```
 
-1. Ouvrez `/demo` à l'adresse affichée par le serveur de développement. Dans le **Tableau de bord**, comparez les nouvelles découvertes sur 7, 30 et 90 jours. Déplacez le curseur pour examiner une date en UTC. Avant d’interpréter les totaux, vérifiez combien d’événements renseignent le modèle, les tokens ou le coût. Consultez **Sources et couverture** pour voir ce que chaque source permet d'établir.
+Ce serveur de démo dédié ne possède pas de proxy API. Le [démarrage communautaire](docs/community-quickstart.fr.md) détaille les deux parcours.
+
+1. Ouvrez `/demo` à l'adresse Compose ci-dessus ou à celle affichée par le serveur de démo Node. Dans le **Tableau de bord**, comparez les nouvelles découvertes sur 7, 30 et 90 jours. Déplacez le curseur pour examiner une date en UTC. Avant d’interpréter les totaux, vérifiez combien d’événements renseignent le modèle, les tokens ou le coût. Consultez **Sources et couverture** pour voir ce que chaque source permet d'établir.
 2. Dans **Découvertes**, comparez **Perplexity** (une résolution DNS) et **Ollama** (un signal remonté par un poste). Examinez la provenance et distinguez la présence d'un outil de son usage effectif.
 3. Ouvrez **Politiques**, puis **Approbations expirées à revoir**. Suivez `catalog-5` pour retrouver Ollama. Vérifiez l’identifiant dans la découverte et comparez l’autorisation expirée du pilote avec celle qu’elle a remplacée. Recherchez Ollama dans **Catalogue IA** pour voir comment l’outil est identifié. Le [guide d’évaluation DSI (en anglais)](docs/enterprise-evaluation.md) aide à préparer un pilote.
 
@@ -56,9 +75,17 @@ Voir l'empreinte. Comprendre le risque. Garder le contrôle. La [roadmap en six 
 
 Si vous avez lancé la démonstration, arrêtez-la et revenez à la racine du dépôt. Ignorez les lignes `git clone` et `cd open-shadow-ai` ci-dessous si vous avez déjà cloné le dépôt.
 
-Prérequis : Git, Python 3.12+ et un Docker Engine fonctionnel avec Compose v2. Aucun runtime Docker n'est fourni. L'interface initiale écoute en HTTP sur localhost ; les agents distants nécessitent un reverse proxy HTTPS.
+Pour préparer un kit Linux de production, utilisez Git **2.45+**, Python **3.12+** avec `venv` et la dépendance de préparation PyYAML verrouillée par empreintes, installée explicitement :
 
-Pour un serveur Linux avec Docker Compose, suivez le [guide de déploiement en production (en anglais)](docs/linux-production.md) : préparation hors ligne, TLS, activation progressive des collecteurs et reprise.
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements/community.lock
+.venv/bin/python scripts/community-setup.py --output "$HOME/shadai-production"
+```
+
+L'assistant hors ligne propose l'anglais par défaut et le français avec `--lang fr`. Il demande les paramètres publics de **Netskope et Zscaler**, crée un **nouveau** kit scellé et ne demande jamais de clé, mot de passe ou certificat privé. Il n'installe pas Docker, ne modifie ni pare-feu ni systemd et ne démarre aucun service de production. Conservez la configuration publique pour les mises à niveau. Le [démarrage communautaire](docs/community-quickstart.fr.md#préparer-un-kit-linux) décrit la conservation de l'UUID d'installation et les réglages avancés ; le [guide de production (en anglais)](docs/linux-production.md) détaille certificats, clés du core, enrôlement et activation progressive.
+
+Pour le pilote local complet ci-dessous, les prérequis sont Git, Python 3.12+ et un Docker Engine fonctionnel avec Compose v2. Aucun runtime Docker n'est fourni. L'interface du pilote écoute en HTTP sur localhost ; les agents distants nécessitent un reverse proxy HTTPS.
 
 ```bash
 set -e
