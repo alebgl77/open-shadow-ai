@@ -581,6 +581,30 @@ def test_stdlib_script_has_quiet_malformed_argument_fallback():
     assert result.stdout == FALLBACK and result.stderr == ""
 
 
+LINUX_PRODUCTION_BUILD = (
+    "      - run: docker compose build api ingest-worker correlation-worker purge-worker frontend "
+    "syslog-collector entra-collector\n"
+)
+LINUX_PRODUCTION_STEPS = (
+    "      - name: Install hash-checked Linux production proof dependencies and package\n"
+    "        run: |\n"
+    "          python -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt\n"
+    "          python -m pip install --only-binary=:all: --require-hashes -r requirements/development.txt\n"
+    "          python -m pip install --no-deps --no-build-isolation .\n"
+    "          python -I -m shadai.deploy.production --help\n"
+    "      - name: Verify actual Linux production Compose TLS boundary\n"
+    "        env:\n"
+    '          SHADAI_LINUX_PRODUCTION_DOCKER: "1"\n'
+    "        run: |\n"
+    '          SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE="$(docker image inspect --format \'{{.Id}}\' '
+    'open-shadow-ai-frontend)"\n'
+    '          SHADAI_PRODUCTION_TEST_PYTHON_IMAGE="$(docker image inspect --format \'{{.Id}}\' '
+    'open-shadow-ai-integration-test)"\n'
+    "          export SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE SHADAI_PRODUCTION_TEST_PYTHON_IMAGE\n"
+    "          python -m pytest -q -p no:cacheprovider tests/test_linux_production_compose.py\n"
+)
+
+
 @pytest.fixture
 def workflow():
     text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
@@ -612,6 +636,27 @@ def test_workflow_diagnostics_are_guarded_finite_step_metadata_only(workflow):
     assert display["name"] == expected
     assert all("continue-on-error" not in step for step in job["steps"])
     assert not {"outputs", "if", "continue-on-error"} & job.keys()
+
+
+def test_workflow_linux_production_proof_is_installed_mandatory_and_uses_local_image_ids(workflow):
+    _, document = workflow
+    job = document["jobs"]["compose-integration"]
+    assert not {"if", "continue-on-error", "env"} & job.keys()
+    assert job["runs-on"] == "ubuntu-latest" and job["timeout-minutes"] == 30
+    steps = job["steps"]
+    setup, = [step for step in steps if step.get("uses", "").startswith("actions/setup-python@")]
+    assert setup == {
+        "uses": "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+        "with": {"python-version": "3.12"},
+    }
+    build = yaml.safe_load(LINUX_PRODUCTION_BUILD)[0]
+    assert steps.count(build) == 1
+    build_index = steps.index(build)
+    assert steps.index(setup) < build_index
+    reviewed = yaml.safe_load(LINUX_PRODUCTION_STEPS)
+    assert steps[build_index + 1:build_index + 3] == reviewed
+    assert all(steps.count(step) == 1 for step in reviewed)
+    assert not any({"if", "continue-on-error"} & step.keys() for step in steps[:build_index + 3])
 
 
 def test_workflow_whole_source_preserves_every_original_command_guard_and_job(workflow):
@@ -664,6 +709,11 @@ def test_workflow_whole_source_preserves_every_original_command_guard_and_job(wo
     )
     assert original.count(frontend_build + demo_steps) == 1
     original = original.replace(frontend_build + demo_steps, frontend_build, 1)
+    # Strip only the exact reviewed proof after the existing build and before its original next step.
+    next_step = "      - name: Verify private syslog spool persists across two containers\n"
+    reviewed = LINUX_PRODUCTION_BUILD + LINUX_PRODUCTION_STEPS + next_step
+    assert original.count(LINUX_PRODUCTION_STEPS) == original.count(reviewed) == 1
+    original = original.replace(reviewed, LINUX_PRODUCTION_BUILD + next_step, 1)
     assert hashlib.sha256(original.encode()).hexdigest() == (
         "5a6c394d8e604a6654b2edb5e9b68b13e6ef6813b1ca7d594f5107e3ef32ff04"
     )
@@ -675,6 +725,71 @@ def test_workflow_whole_source_preserves_every_original_command_guard_and_job(wo
         '--profile deploy/qualification/profiles/lab-smoke.json '
         '--run-dir "$HOME/shadai-qualification-${{ github.run_id }}-${{ github.run_attempt }}"\nfi\n'
     )
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ('SHADAI_LINUX_PRODUCTION_DOCKER: "1"', 'SHADAI_LINUX_PRODUCTION_DOCKER: "0"'),
+    ("        env:\n", "        if: github.event_name == 'push'\n        env:\n"),
+    ("        env:\n", "        continue-on-error: true\n        env:\n"),
+    ("        run: |\n", "        if: github.event_name == 'push'\n        run: |\n"),
+    ("--require-hashes -r requirements/build.txt", "-r requirements/build.txt"),
+    ("--require-hashes -r requirements/development.txt", "-r requirements/development.txt"),
+    ("--no-deps --no-build-isolation .", "--no-deps ."),
+    ("python -m pip install --no-deps --no-build-isolation .", "export PYTHONPATH=src"),
+    ("          python -I -m shadai.deploy.production --help\n", ""),
+    ("python -I -m shadai.deploy.production --help", "python -m shadai.deploy.production --help"),
+    ('"$(docker image inspect --format \'{{.Id}}\' open-shadow-ai-frontend)"', 'open-shadow-ai-frontend'),
+    ('"$(docker image inspect --format \'{{.Id}}\' open-shadow-ai-integration-test)"',
+     'open-shadow-ai-integration-test'),
+    ("open-shadow-ai-frontend)", "open-shadow-ai-frontend || true)"),
+    ("tests/test_linux_production_compose.py", "tests/test_linux_production_compose.py -k 'not actual_linux_docker'"),
+])
+def test_linux_production_proof_security_weakening_cannot_be_normalized(workflow, before, after):
+    text, _ = workflow
+    weakened = LINUX_PRODUCTION_STEPS.replace(before, after, 1)
+    assert weakened != LINUX_PRODUCTION_STEPS
+    text = text.replace(LINUX_PRODUCTION_STEPS, weakened, 1)
+    mutated = text, yaml.safe_load(text)
+    with pytest.raises(AssertionError):
+        test_workflow_linux_production_proof_is_installed_mandatory_and_uses_local_image_ids(mutated)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
+
+
+@pytest.mark.parametrize("placement", ["missing", "duplicate", "before-build", "after-next-step"])
+def test_linux_production_proof_must_occur_once_in_the_reviewed_build_position(workflow, placement):
+    text, _ = workflow
+    if placement == "missing":
+        text = text.replace(LINUX_PRODUCTION_STEPS, "", 1)
+    elif placement == "duplicate":
+        text = text.replace(LINUX_PRODUCTION_STEPS, LINUX_PRODUCTION_STEPS * 2, 1)
+    else:
+        text = text.replace(LINUX_PRODUCTION_STEPS, "", 1)
+        if placement == "before-build":
+            text = text.replace(LINUX_PRODUCTION_BUILD, LINUX_PRODUCTION_STEPS + LINUX_PRODUCTION_BUILD, 1)
+        else:
+            next_step = "      - name: Initialize actual groups and indexed retention before readiness\n"
+            text = text.replace(next_step, LINUX_PRODUCTION_STEPS + next_step, 1)
+    mutated = text, yaml.safe_load(text)
+    with pytest.raises(AssertionError):
+        test_workflow_linux_production_proof_is_installed_mandatory_and_uses_local_image_ids(mutated)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("permissions:\n  contents: read\n", "permissions:\n  contents: write\n"),
+    ("  compose-integration:\n", "  compose-integration:\n    if: github.event_name == 'push'\n"),
+    ("  compose-integration:\n", "  compose-integration:\n    continue-on-error: true\n"),
+    ("      - run: python scripts/integration-smoke.py\n",
+     "      - run: python scripts/integration-smoke.py\n        continue-on-error: true\n"),
+])
+def test_reviewed_proof_normalization_still_rejects_changes_to_existing_security_gates(workflow, before, after):
+    text, _ = workflow
+    assert text.count(before) == 1
+    text = text.replace(before, after, 1)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job((text, yaml.safe_load(text)))
 
 
 def test_test_module_filtered_collection_has_no_eager_asset_read():

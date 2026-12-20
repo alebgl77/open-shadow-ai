@@ -10,6 +10,8 @@
 
 [Enterprise evaluation guide](enterprise-evaluation.md) · [Guide d'évaluation DSI (en anglais)](enterprise-evaluation.md) · [企业评估指南（英文）](enterprise-evaluation.md)
 
+[Linux production deployment with Docker Compose (English reference)](linux-production.md) · [Déploiement Linux en production avec Docker Compose (référence en anglais)](linux-production.md)
+
 ## Source and release / Code source et préversion / 源代码与预发行版
 
 Historical handbook baseline / Référence historique des guides / 手册的历史基线 — **2026-10-15**.
