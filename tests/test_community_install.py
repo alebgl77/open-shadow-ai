@@ -125,6 +125,19 @@ def test_destination_refuses_unsafe_or_existing_paths(installer, tmp_path, kind)
         assert not target.exists()
 
 
+@pytest.mark.parametrize("effective_uid,owner,allowed", [(1001, 1001, True), (1001, 0, True),
+                                                     (1001, 10001, False), (10001, 10001, True),
+                                                     (10001, 0, True), (10001, 1001, False)])
+def test_parent_directory_ownership_tracks_effective_uid(installer, monkeypatch, effective_uid, owner, allowed):
+    info = SimpleNamespace(st_mode=stat.S_IFDIR | 0o700, st_uid=owner)
+    monkeypatch.setattr(installer.os, "geteuid", lambda: effective_uid, raising=False)
+    if allowed:
+        installer.directory_info(info)
+    else:
+        with pytest.raises(installer.InstallError, match="unsafe_directory"):
+            installer.directory_info(info)
+
+
 def test_root_exclusive_writes_and_identity_recheck(root, installer):
     assert stat.S_IMODE(root.path.stat().st_mode) == 0o700
     root.write("sentinel", b"first")
@@ -165,6 +178,10 @@ def test_git_and_docker_environments_ignore_hostile_inheritance(installer, tmp_p
 
 @POSIX
 def test_production_no_tty_fails_before_git_or_destination(installer, tmp_path, monkeypatch):
+    actual_uid = os.geteuid()
+    if actual_uid == 0:
+        pytest.skip("Production preflight requires a nonroot host")
+    assert tmp_path.stat().st_uid == actual_uid
     import builtins
     real_open = builtins.open
     def no_tty(path, *args, **kwargs):
@@ -172,7 +189,6 @@ def test_production_no_tty_fails_before_git_or_destination(installer, tmp_path, 
             raise OSError("no controlling terminal")
         return real_open(path, *args, **kwargs)
     monkeypatch.setattr(builtins, "open", no_tty)
-    monkeypatch.setattr(installer.os, "geteuid", lambda: 10001)
     monkeypatch.setattr(installer, "executable", forbidden)
     monkeypatch.setattr(installer, "download", forbidden)
     with pytest.raises(installer.InstallError, match="interactive_terminal_required"):
