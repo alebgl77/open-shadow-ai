@@ -229,13 +229,13 @@ def test_updated_postgres_zlib_graph_has_exact_readonly_build_edge_and_unchanged
     proof = bind(fixture, ROOT)
     graph = fixture["provenance"][0]["statement"]["predicate"]["buildDefinition"]["internalParameters"][
         "buildConfig"]["llbDefinition"]
-    assert len(graph) == 17 and graph[15]["inputs"] == ["step11:0", "step14:0", "step7:0"]
-    assert graph[15]["op"]["Op"]["exec"]["meta"]["env"] == source.PG_ENV
+    assert len(graph) == 20 and graph[18]["inputs"] == ["step11:0", "step14:0", "step17:0", "step7:0"]
+    assert graph[18]["op"]["Op"]["exec"]["meta"]["env"] == source.PG_ENV
     assert "PG_VERSION=16.16" in source.PG_ENV
     compiler = next(line.split()[1] for line in (ROOT / "deploy/service-builds/Dockerfile.postgres").read_text()
                     .splitlines() if line.startswith("FROM golang:"))
     assert graph[3]["op"]["Op"]["exec"]["meta"]["env"] == source.go_environment(compiler)
-    assert proof["rootfs_output"] == "step15:0" and proof["binary_version_claim"] is None
+    assert proof["rootfs_output"] == "step18:0" and proof["binary_version_claim"] is None
 
 
 @pytest.mark.parametrize("mutation", ["missing-edge", "wrong-edge", "missing-mount", "write-mount", "selector",
@@ -244,12 +244,12 @@ def test_postgres_zlib_graph_refuses_missing_or_changed_package_flow(mutation):
     fixture = zlib_pg_model()
     predicate = fixture["provenance"][0]["statement"]["predicate"]
     graph = predicate["buildDefinition"]["internalParameters"]["buildConfig"]["llbDefinition"]
-    final = graph[15]["op"]["Op"]["exec"]
-    mount = final["mounts"][3]
+    final = graph[18]["op"]["Op"]["exec"]
+    mount = final["mounts"][5]
     if mutation == "missing-edge":
-        graph[15]["inputs"].pop()
+        graph[18]["inputs"].pop()
     elif mutation == "wrong-edge":
-        graph[15]["inputs"][2] = "step3:0"
+        graph[18]["inputs"][2] = "step3:0"
     elif mutation == "missing-mount":
         final["mounts"].pop()
     elif mutation == "write-mount":

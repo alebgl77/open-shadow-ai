@@ -1,0 +1,33 @@
+krb5-libs -rw-r--r-- .PKGINFO
+krb5-libs -rwxr-xr-x usr/lib/krb5/plugins/kdb/db2.so
+krb5-libs -rwxr-xr-x usr/lib/krb5/plugins/preauth/otp.so
+krb5-libs -rwxr-xr-x usr/lib/krb5/plugins/preauth/spake.so
+krb5-libs -rwxr-xr-x usr/lib/krb5/plugins/preauth/test.so
+krb5-libs -rwxr-xr-x usr/lib/krb5/plugins/tls/k5tls.so
+krb5-libs -rwxr-xr-x usr/lib/libgssapi_krb5.so.2.2
+krb5-libs -rwxr-xr-x usr/lib/libgssrpc.so.4.2
+krb5-libs -rwxr-xr-x usr/lib/libk5crypto.so.3.1
+krb5-libs -rwxr-xr-x usr/lib/libkadm5clnt_mit.so.12.0
+krb5-libs -rwxr-xr-x usr/lib/libkadm5srv_mit.so.12.0
+krb5-libs -rwxr-xr-x usr/lib/libkdb5.so.10.0
+krb5-libs -rwxr-xr-x usr/lib/libkrad.so.0.0
+krb5-libs -rwxr-xr-x usr/lib/libkrb5.so.3.3
+krb5-libs -rwxr-xr-x usr/lib/libkrb5support.so.0.1
+krb5-libs drwxr-xr-x usr/
+krb5-libs drwxr-xr-x usr/lib/
+krb5-libs drwxr-xr-x usr/lib/krb5/
+krb5-libs drwxr-xr-x usr/lib/krb5/plugins/
+krb5-libs drwxr-xr-x usr/lib/krb5/plugins/authdata/
+krb5-libs drwxr-xr-x usr/lib/krb5/plugins/kdb/
+krb5-libs drwxr-xr-x usr/lib/krb5/plugins/libkrb5/
+krb5-libs drwxr-xr-x usr/lib/krb5/plugins/preauth/
+krb5-libs drwxr-xr-x usr/lib/krb5/plugins/tls/
+krb5-libs lrwxrwxrwx usr/lib/libgssapi_krb5.so.2 -> libgssapi_krb5.so.2.2
+krb5-libs lrwxrwxrwx usr/lib/libgssrpc.so.4 -> libgssrpc.so.4.2
+krb5-libs lrwxrwxrwx usr/lib/libk5crypto.so.3 -> libk5crypto.so.3.1
+krb5-libs lrwxrwxrwx usr/lib/libkadm5clnt_mit.so.12 -> libkadm5clnt_mit.so.12.0
+krb5-libs lrwxrwxrwx usr/lib/libkadm5srv_mit.so.12 -> libkadm5srv_mit.so.12.0
+krb5-libs lrwxrwxrwx usr/lib/libkdb5.so.10 -> libkdb5.so.10.0
+krb5-libs lrwxrwxrwx usr/lib/libkrad.so.0 -> libkrad.so.0.0
+krb5-libs lrwxrwxrwx usr/lib/libkrb5.so.3 -> libkrb5.so.3.3
+krb5-libs lrwxrwxrwx usr/lib/libkrb5support.so.0 -> libkrb5support.so.0.1

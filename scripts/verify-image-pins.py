@@ -20,7 +20,7 @@ ACCEPT = ", ".join(
     ]
 )
 SERVICES = ("postgres", "clickhouse", "redis", "node-exporter", "prometheus")
-RECIPE_VERSION = 8
+RECIPE_VERSION = 9
 APP_IMAGES = ("api", "worker", "collector", "test", "frontend")
 BUILD_IMAGES = ("python", "node", "nginx", "trivy", "buildkit", "sbom-generator", "golang",
                 "postgres-base", "clickhouse-base", "redis-base", "node-exporter-base", "prometheus-base")
@@ -93,13 +93,48 @@ BUSYBOX_COMPONENT = {
         "bytes": 14236075, "distribution": "builder-only", "download_cap_bytes": 33554432,
     },
 }
+KRB5_DIRECTORY = "requirements/service-builds/krb5"
+KRB5_INPUT_FILES = {'.gitattributes': 'a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9',
+ 'archive-paths.txt': '498b0c2af68b375dc216844a76e0a891bf9518927cf17a8e0de2247d11730ee8',
+ 'build.sh': '5e8cac7dc5060506110ba104a7c76241b981c5cb5fc5477dadfa5e3237e35cae',
+ 'inputs.lock': '870024be8d857a72e890f740b64d7cf275d5fec90868da298b7121011fd753b0',
+ 'install.sh': 'd917b2d20da53f34c06616faa0de4dc5f41dd1e70d81f4189c5bb5a7828a78c9',
+ 'package-paths.txt': '17b59e78f1ebe6d8ca013e540f648984e70f627ede63948602037b872af227a6',
+ 'README.md': '40cf003d992f035cf3c5a32aff7a79bcc83ae5161378259725692f8c49866f09',
+ 'sources.sha256': '810925a48ad906402a1e99d42c38e937b7d5d573369ddeb09f4d1566620f87d9'}
+KRB5_COMPONENT = {'version': '1.22.5-r0',
+ 'aports_commit': '5802d23950b2684d1cd25f7103c37d7848f5d7a1',
+ 'source_kinds': {'x86_64': 'alpine-publisher', 'aarch64': 'project-rebuild'},
+ 'patches': 1,
+ 'aports_files': 5,
+ 'build_dependencies': 102,
+ 'builder': 'golang',
+ 'publisher_index_sha256': '3b58d73136a746128f6fedc46e6b05730bd5f3f04efa5b108c9c021ef119856e',
+ 'build_dependency_index_sha256': '805741d8c4a72840dbcf6eff6da92bb8db5050841beb46fdfc2816d857a73ae2',
+ 'publisher_key_sha256': '207e4696d3c05f7cb05966aee557307151f1f00217af4143c1bcaf33b8df733f',
+ 'build_dependency_key_sha256': 'd11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d',
+ 'input_lock': 'requirements/service-builds/krb5/inputs.lock',
+ 'source_bundle': '/usr/share/shadai/krb5-source/SOURCE.tar.gz',
+ 'publisher_check_selection': '!check',
+ 'publisher_check_status': 'not_selected',
+ 'source_transport': {'url': 'https://codeload.github.com/alpinelinux/aports/tar.gz/5802d23950b2684d1cd25f7103c37d7848f5d7a1',
+                      'sha256': 'f62ddc125938c9101aacf5e94fb63643dcf8693b5b38aaf153cfd42901f484dd',
+                      'bytes': 14236048,
+                      'distribution': 'builder-only',
+                      'download_cap_bytes': 33554432},
+ 'upstream_source': {'url': 'https://web.mit.edu/kerberos/dist/krb5/1.22/krb5-1.22.5.tar.gz',
+                     'sha256': 'b46a99a5e56ea8f027e9315dd0a149f37b72257d56c61d415d6293d43674f43d',
+                     'sha512': ('dd49c36e06e1df8cfc1ddc81f37c46488c26370cffc8e0468d40736da8a87bc4'
+                                '64449826233d53acd8f5c7c7d72d2541235f2d888f17a7dbd92ac362397c7691'),
+                     'bytes': 8770773}}
 APK_VERSIONS = {"postgres": ("v3.24", {"zlib": "1.4-r0", "libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0",
-                                      **BUSYBOX["v3.24"]}),
+                                      **BUSYBOX["v3.24"], "krb5-libs": "1.22.5-r0"}),
                 "clickhouse": ("v3.24", {"libcrypto3": "3.5.10-r0", "libssl3": "3.5.10-r0", "zlib": "1.4-r0",
                                         "musl": "1.2.6-r3", "musl-utils": "1.2.6-r3", **BUSYBOX["v3.24"]}),
                 "redis": ("v3.21", {"libcrypto3": "3.3.7-r2", "libssl3": "3.3.7-r2", "zlib": "1.4-r0",
                                    **BUSYBOX["v3.21"]})}
 APK_BYTES = {
+    ("v3.24", "x86_64", "krb5-libs"): ("3a900c49c9e56dd4350f53cc8bf906b7d92aaa95b7f7467d677329bce8dd01c5", 767566),
     ("v3.24", "x86_64", "busybox"): ("a3b1ce37f7196f6996a01815b530cbabbef2240880d453302b5a6e5bc9f24dc2", 505165),
     ("v3.24", "x86_64", "busybox-binsh"): ("be137b9cc3e728ce2535d1f32eaeb7700865e7595562c61a2962913e21bf7b6e", 1567),
     ("v3.24", "x86_64", "ssl_client"): ("80d68aab6e9dbab419e3c0b1db4ad09ba3bd383fcb70661508fc2f1a2625bbcf", 4685),
@@ -276,18 +311,63 @@ def _check_busybox_stage(path: Path, directory: str, compiler: str) -> None:
         raise ValueError("BusyBox labels must distinguish publisher bytes from the exact project rebuild")
 
 
-def _check_offline_apk_install(recipe: str, stage: str, versions: dict, *, busybox: bool) -> None:
+def _check_krb5_inputs(root: Path, manifest: dict, images: dict) -> None:
+    component = manifest.get("components", {}).get("krb5")
+    if component != KRB5_COMPONENT or type(component) is not dict or any(
+            type(component.get(key)) is not int for key in ("patches", "aports_files", "build_dependencies")) or any(
+                type(component.get("source_transport", {}).get(key)) is not int
+                for key in ("bytes", "download_cap_bytes")) or type(
+                    component.get("upstream_source", {}).get("bytes")) is not int:
+        raise ValueError("krb5 source rebuild must retain exact native inputs and publisher check selection")
+    directory = root / KRB5_DIRECTORY
+    if directory.is_symlink() or not directory.is_dir() or {path.name for path in directory.iterdir()} != set(
+            KRB5_INPUT_FILES):
+        raise ValueError("krb5 helper requires its complete regular-file allowlist")
+    for name, digest in KRB5_INPUT_FILES.items():
+        path = directory / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1 or hashlib.sha256(
+                path.read_bytes()).hexdigest() != digest:
+            raise ValueError("krb5 helper differs from its reviewed immutable inputs")
+    original = (root / images["postgres"]["dockerfile"]).read_text(encoding="utf-8")
+    recipe = original.replace("\\\n", "")
+    marker = f"FROM {images['golang']['reference']} AS krb5\n"
+    if recipe.count(marker) != 1:
+        raise ValueError("krb5 requires its exact independent trusted build stage")
+    body = recipe.split(marker)[1].split("\nFROM ", 1)[0].strip()
+    copied = " ".join(f"{KRB5_DIRECTORY}/{name}" for name in sorted(KRB5_INPUT_FILES))
+    checks = " ".join(f"'{KRB5_INPUT_FILES[name]}  /krb5-helper/{name}'" for name in sorted(KRB5_INPUT_FILES))
+    expected = (f"COPY {copied} /krb5-helper/\n"
+                f"RUN printf '%s\\n' {checks} | sha256sum -c -     && sh /krb5-helper/build.sh fetch\n"
+                "RUN --network=none --mount=type=tmpfs,target=/root/.abuild     "
+                "timeout 900 sh /krb5-helper/build.sh build /out")
+    if body != expected or images["golang"]["reference"] not in (directory / "README.md").read_text():
+        raise ValueError("krb5 helper must retain exact hashes, offline deadline and tmpfs key mount")
+    labels = {"io.shadai.maintenance.krb5": "1.22.5-r0",
+              "io.shadai.maintenance.krb5.source":
+                  "amd64=alpine-publisher,arm64=project-rebuild;aports=" + KRB5_COMPONENT["aports_commit"],
+              "io.shadai.maintenance.krb5.publisher_check_selection": "!check",
+              "io.shadai.maintenance.krb5.publisher_check_status": "not_selected"}
+    if any(maintenance_recipe_labels(original, key_name=key) != [value] for key, value in labels.items()):
+        raise ValueError("krb5 labels must retain truthful native source and publisher check selection")
+
+
+def _check_offline_apk_install(recipe: str, stage: str, versions: dict, *, busybox: bool, krb5=False) -> None:
     recipe = recipe.replace("\\\n", "")
     mounts = f"--mount=type=bind,from={stage},source=/packages,target=/packages,ro"
     if busybox:
         mounts += (r"\s+--mount=type=bind,from=busybox,source=/out,target=/busybox,ro"
                    r"\s+--mount=type=bind,from=busybox,source=/busybox-helper,target=/busybox-helper,ro")
+    if krb5:
+        mounts += (r"\s+--mount=type=bind,from=krb5,source=/out,target=/krb5,ro"
+                   r"\s+--mount=type=bind,from=krb5,source=/krb5-helper,target=/krb5-helper,ro")
     paths = " ".join(f"/packages/{package}.apk" for package in versions)
     checks = " ".join(f"'{package}={version}'" for package, version in versions.items())
     expected = (r"(?m)^RUN " + mounts + r"\s+apk add --no-network " + re.escape(paths) +
                 r"\s+&& apk info -e " + re.escape(checks))
     if busybox:
         expected += r"\s+&& sh /busybox-helper/install\.sh install /busybox"
+    if krb5:
+        expected += r"\s+&& sh /krb5-helper/install\.sh install /krb5"
     expected += r"(?:\s+&&|\n)"
     if "--allow-untrusted" in recipe or "apk upgrade" in recipe or not re.search(expected, recipe):
         raise ValueError("Maintained APK installation must retain its exact read-only offline "
@@ -312,6 +392,7 @@ def check_service_builds(root: Path, images: dict) -> dict:
               "requirements/service-builds/NOTICE.md", "frontend/Dockerfile", "docker/install-debian-security.py",
               "frontend/.gitattributes", "docker/.gitattributes"}
     files |= {f"{directory}/{name}" for directory in BUSYBOX_DIRECTORIES for name in BUSYBOX_INPUT_FILES}
+    files |= {f"{KRB5_DIRECTORY}/{name}" for name in KRB5_INPUT_FILES}
     if set(manifest.get("files", {})) != files:
         raise ValueError("Maintained service inputs are missing or unexpected")
     if manifest.get("toolchain") != {"version": "go1.27.5", "image": "golang", "goproxy": "https://proxy.golang.org",
@@ -320,6 +401,7 @@ def check_service_builds(root: Path, images: dict) -> dict:
     if not images["golang"]["reference"].startswith("golang:1.27.5-alpine3.24@sha256:"):
         raise ValueError("Maintained Go image must use the exact approved compiler version")
     _check_busybox_inputs(root, manifest, images)
+    _check_krb5_inputs(root, manifest, images)
     for name, digest in manifest["files"].items():
         source = (root / name).resolve()
         if not source.is_relative_to(root.resolve()) or not isinstance(digest, str) or \
@@ -338,12 +420,14 @@ def check_service_builds(root: Path, images: dict) -> dict:
         expected_bases = [images["golang"]["reference"], images[name + "-base"]["reference"]]
         if name in {"postgres", "clickhouse"}:
             expected_bases.insert(1, images["golang"]["reference"])
+        if name == "postgres":
+            expected_bases.insert(1, images["golang"]["reference"])
         if bases != expected_bases:
             raise ValueError("Maintained recipe must use its exact compiler/fetch and service base images")
         if maintenance_recipe_labels(recipe) != [str(RECIPE_VERSION)]:
             raise ValueError("Maintained recipe label must use the approved global revision")
     components = manifest.get("components", {})
-    if type(components) is not dict or set(components) != {*GO_COMPONENTS, "busybox"}:
+    if type(components) is not dict or set(components) != {*GO_COMPONENTS, "busybox", "krb5"}:
         raise ValueError("Incomplete maintained source inventory")
     for name in GO_COMPONENTS:
         component = components[name]
@@ -414,8 +498,8 @@ def check_service_builds(root: Path, images: dict) -> dict:
         stage = "build" if name == "postgres" else "packages"
         rebuilt = alpine == "v3.24"
         installed = {package: version for package, version in versions.items()
-                     if not rebuilt or package not in BUSYBOX[alpine]}
-        _check_offline_apk_install(recipes[name], stage, installed, busybox=rebuilt)
+                     if (not rebuilt or package not in BUSYBOX[alpine]) and package != "krb5-libs"}
+        _check_offline_apk_install(recipes[name], stage, installed, busybox=rebuilt, krb5=name == "postgres")
         for arch, values in packages[name].items():
             if type(values) is not list or len(values) != len(versions) or any(
                     type(value) is not dict or any(type(key) is not str for key in value) or
@@ -430,6 +514,11 @@ def check_service_builds(root: Path, images: dict) -> dict:
                     if value != {"architecture": arch, "version": version, "package": package,
                                  "source_kind": "project-rebuild", "component": "busybox"}:
                         raise ValueError("BusyBox ARM output must declare its exact project-rebuilt identity")
+                    continue
+                if arch == "aarch64" and package == "krb5-libs":
+                    if value != {"architecture": arch, "version": version, "package": package,
+                                 "source_kind": "project-rebuild", "component": "krb5"}:
+                        raise ValueError("krb5 ARM output must declare its exact project-rebuilt identity")
                     continue
                 fields = {"url", "sha256", "bytes", "architecture", "version", "package", "signature_members"}
                 if set(value) != fields or any(type(value[field]) is not str
@@ -447,6 +536,10 @@ def check_service_builds(root: Path, images: dict) -> dict:
                     inputs = (root / BUSYBOX_COMPONENT["input_lock"]).read_text(encoding="utf-8")
                     if f"amd64 {digest} {size} publisher/{package}.apk {url}\n" not in inputs:
                         raise ValueError("BusyBox publisher bytes are not bound to the exact input lock")
+                elif package == "krb5-libs":
+                    inputs = (root / KRB5_COMPONENT["input_lock"]).read_text(encoding="utf-8")
+                    if f"amd64 {digest} {size} publisher/{package}.apk {url}\n" not in inputs:
+                        raise ValueError("krb5 publisher bytes are not bound to the exact input lock")
                 elif value["sha256"] not in recipes[name] or \
                         f"/{alpine}/main/$arch/{package}-{version}.apk" not in recipes[name]:
                     raise ValueError("Maintained recipe is not bound to the exact native APK bytes")

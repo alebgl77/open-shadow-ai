@@ -1,4 +1,4 @@
-# Maintained service recipe 8
+# Maintained service recipe 9
 
 These recipes use PostgreSQL 16.16, Redis 7.4.11, ClickHouse 25.8.33.6,
 gosu 1.19, node_exporter 1.12.1 and Prometheus 3.15.0. They replace the final
@@ -208,3 +208,12 @@ Primary sources: [gosu 1.19](https://github.com/tianon/gosu/releases/tag/1.19),
 [x/crypto SSH advisories](https://pkg.go.dev/vuln/GO-2026-6354),
 [second SSH advisory](https://pkg.go.dev/vuln/GO-2026-6355),
 [GO-2026-5932 module ranges](https://vuln.go.dev/ID/GO-2026-5932.json).
+
+Recipe 9 updates PostgreSQL krb5-libs to 1.22.5-r0 using an authenticated Alpine
+publisher APK on amd64 and the exact official stable source recipe on arm64.
+The latter is an Open Shadow AI project rebuild, not Alpine publisher output.
+The unmodified recipe selects !check: publisher checks are not selected, and
+abuild completion does not claim make check-unix passed. Separate project
+library initialization and native PostgreSQL/runtime security qualification
+remain required. The pristine corresponding source and complete attribution
+are documented in krb5/README.md. krb5-conf and runtime settings are preserved.

@@ -612,6 +612,21 @@ COMMUNITY_DEMO_BROWSER_STEP = (
     "        working-directory: frontend\n"
     "        run: npm run test:community-demo\n"
 )
+KRB5_PHYSICAL_COMMANDS = (
+    "          mkdir -p artifacts\n"
+    '          python scripts/krb5-physical-proof.py --test-image "$SHADAI_PRODUCTION_TEST_PYTHON_IMAGE" '
+    "--output artifacts/krb5-physical-proof\n"
+)
+KRB5_PHYSICAL_ARTIFACT = (
+    "      - name: Retain source-bound krb5 physical proof\n"
+    "        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4\n"
+    "        if: always()\n"
+    "        with:\n"
+    "          name: krb5-physical-proof\n"
+    "          path: artifacts/krb5-physical-proof\n"
+    "          if-no-files-found: error\n"
+    "          retention-days: 7\n"
+)
 
 
 @pytest.fixture
@@ -662,10 +677,22 @@ def test_workflow_linux_production_proof_is_installed_mandatory_and_uses_local_i
     assert steps.count(build) == 1
     build_index = steps.index(build)
     assert steps.index(setup) < build_index
-    reviewed = yaml.safe_load(LINUX_PRODUCTION_STEPS)
+    reviewed = yaml.safe_load(LINUX_PRODUCTION_STEPS + KRB5_PHYSICAL_COMMANDS)
     assert steps[build_index + 1:build_index + 3] == reviewed
     assert all(steps.count(step) == 1 for step in reviewed)
     assert not any({"if", "continue-on-error"} & step.keys() for step in steps[:build_index + 3])
+
+
+def test_workflow_krb5_physical_proof_reuses_the_existing_exact_image_and_retains_its_receipt(workflow):
+    _, document = workflow
+    steps = document["jobs"]["compose-integration"]["steps"]
+    proof = yaml.safe_load(LINUX_PRODUCTION_STEPS + KRB5_PHYSICAL_COMMANDS)[-1]
+    artifact = yaml.safe_load(KRB5_PHYSICAL_ARTIFACT)[0]
+    assert steps.count(proof) == steps.count(artifact) == 1
+    index = steps.index(proof)
+    assert steps[index + 1] == artifact
+    assert steps[index + 2]["name"] == "Verify private syslog spool persists across two containers"
+    assert set(proof) == {"name", "env", "run"}
 
 
 def test_workflow_standalone_demo_browser_proof_is_mandatory_and_reuses_the_production_build(workflow):
@@ -694,6 +721,12 @@ def test_workflow_whole_source_preserves_every_original_command_guard_and_job(wo
     end = text.index("      - name: Build the maintained Prometheus runtime from its recipe\n", start)
     original = text[:start] + text[end:]
     original = original.replace("        id: qualification_lab\n", "", 1)
+    # Reverse only the exact reviewed insertion; every original command remains
+    # subject to the pre-existing historical workflow digest below.
+    next_step = "      - name: Verify private syslog spool persists across two containers\n"
+    krb5 = LINUX_PRODUCTION_STEPS + KRB5_PHYSICAL_COMMANDS + KRB5_PHYSICAL_ARTIFACT + next_step
+    assert original.count(KRB5_PHYSICAL_COMMANDS) == original.count(KRB5_PHYSICAL_ARTIFACT) == original.count(krb5) == 1
+    original = original.replace(krb5, LINUX_PRODUCTION_STEPS + next_step, 1)
     # Restore only the two reviewed runner changes before comparing the historical workflow.
     runner_changes = (
         (
@@ -818,6 +851,44 @@ def test_linux_production_proof_must_occur_once_in_the_reviewed_build_position(w
     mutated = text, yaml.safe_load(text)
     with pytest.raises(AssertionError):
         test_workflow_linux_production_proof_is_installed_mandatory_and_uses_local_image_ids(mutated)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ('"$SHADAI_PRODUCTION_TEST_PYTHON_IMAGE"', 'open-shadow-ai-integration-test'),
+    ('"$SHADAI_PRODUCTION_TEST_PYTHON_IMAGE"', '"$SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE"'),
+    ("--test-image", "--check-source --test-image"),
+    ("--output artifacts/krb5-physical-proof", "--output artifacts/krb5-physical-proof || true"),
+    ("          mkdir -p artifacts\n", ""),
+])
+def test_krb5_physical_proof_weakening_cannot_be_normalized(workflow, before, after):
+    text, _ = workflow
+    weakened = KRB5_PHYSICAL_COMMANDS.replace(before, after, 1)
+    assert weakened != KRB5_PHYSICAL_COMMANDS
+    text = text.replace(KRB5_PHYSICAL_COMMANDS, weakened, 1)
+    mutated = text, yaml.safe_load(text)
+    with pytest.raises(AssertionError):
+        test_workflow_krb5_physical_proof_reuses_the_existing_exact_image_and_retains_its_receipt(mutated)
+    with pytest.raises(AssertionError):
+        test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
+
+
+@pytest.mark.parametrize("defect", ["missing", "duplicate", "artifact-missing", "artifact-weakened"])
+def test_krb5_physical_proof_and_receipt_are_mandatory_once(workflow, defect):
+    text, _ = workflow
+    if defect == "missing":
+        text = text.replace(KRB5_PHYSICAL_COMMANDS, "", 1)
+    elif defect == "duplicate":
+        text = text.replace(KRB5_PHYSICAL_COMMANDS, KRB5_PHYSICAL_COMMANDS * 2, 1)
+    elif defect == "artifact-missing":
+        text = text.replace(KRB5_PHYSICAL_ARTIFACT, "", 1)
+    else:
+        text = text.replace(KRB5_PHYSICAL_ARTIFACT,
+                            KRB5_PHYSICAL_ARTIFACT.replace("if-no-files-found: error", "if-no-files-found: ignore"), 1)
+    mutated = text, yaml.safe_load(text)
+    with pytest.raises(AssertionError):
+        test_workflow_krb5_physical_proof_reuses_the_existing_exact_image_and_retains_its_receipt(mutated)
     with pytest.raises(AssertionError):
         test_workflow_whole_source_preserves_every_original_command_guard_and_job(mutated)
 

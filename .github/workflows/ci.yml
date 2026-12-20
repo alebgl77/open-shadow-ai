@@ -171,6 +171,16 @@ jobs:
           export SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE SHADAI_PRODUCTION_TEST_PYTHON_IMAGE
           export SHADAI_COMMUNITY_DEMO_IMAGE_ID="$SHADAI_PRODUCTION_TEST_FRONTEND_IMAGE"
           python -m pytest -q -p no:cacheprovider tests/test_linux_production_compose.py tests/test_community_demo.py
+          mkdir -p artifacts
+          python scripts/krb5-physical-proof.py --test-image "$SHADAI_PRODUCTION_TEST_PYTHON_IMAGE" --output artifacts/krb5-physical-proof
+      - name: Retain source-bound krb5 physical proof
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: krb5-physical-proof
+          path: artifacts/krb5-physical-proof
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify private syslog spool persists across two containers
         run: |
           docker compose --profile syslog run -T --rm --no-deps syslog-collector python - <<'PY'

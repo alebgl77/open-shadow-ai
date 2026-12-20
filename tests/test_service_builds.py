@@ -133,7 +133,7 @@ def test_actual_recipes_inventory_and_deployed_roles_are_complete(service_tree):
     assert all("@sha256:" in value["reference"] for value in images.values() if value["role"] == "build-only")
     assert images["prometheus-base"] == {"role": "build-only", "reference": "prom/prometheus:v3.15.0@sha256:"
                                          "efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e"}
-    assert images["prometheus"] == {"role": "derived-runtime", "reference": "shadai/prometheus:3.15.0-maintained.8",
+    assert images["prometheus"] == {"role": "derived-runtime", "reference": "shadai/prometheus:3.15.0-maintained.9",
                                     "dockerfile": "deploy/service-builds/Dockerfile.prometheus"}
 
 
@@ -260,10 +260,14 @@ def test_native_package_matrix_has_the_reviewed_patch_versions(service, arch):
     expected = {"libcrypto3", "libssl3", "zlib"} | busybox
     if service == "clickhouse":
         expected |= {"musl", "musl-utils"}
+    if service == "postgres":
+        expected.add("krb5-libs")
     assert {entry["package"] for entry in entries} == expected
     for entry in entries:
         if entry["package"] in {"musl", "musl-utils"}:
             assert service == "clickhouse" and entry["version"] == "1.2.6-r3"
+        elif entry["package"] == "krb5-libs":
+            assert service == "postgres" and entry["version"] == "1.22.5-r0"
         elif entry["package"] in busybox:
             assert entry["version"] == ("1.37.0-r15" if service == "redis" else "1.37.0-r35")
         elif entry["package"] != "zlib":
@@ -592,7 +596,7 @@ def test_gosu_module_closure_tampering_is_detected(service_tree, filename):
         PINS.check_service_builds(service_tree, PINS.inventory(service_tree))
 
 
-@pytest.mark.parametrize("revision", [2, 3, 4, 5, 6, 7, True, "8"])
+@pytest.mark.parametrize("revision", [2, 3, 4, 5, 6, 7, 8, True, "9"])
 def test_global_recipe_revision_cannot_drift(service_tree, revision):
     edit_manifest(service_tree, lambda manifest: manifest.update(recipe_version=revision))
     with pytest.raises(ValueError, match="unknown maintained service manifest"):
@@ -604,8 +608,8 @@ def test_refreshed_hash_cannot_authorize_a_stale_recipe_label(service_tree, serv
     name = f"deploy/service-builds/Dockerfile.{service}"
     path = service_tree / name
     value = path.read_text()
-    assert 'io.shadai.maintenance.recipe="8"' in value
-    path.write_text(value.replace('io.shadai.maintenance.recipe="8"', 'io.shadai.maintenance.recipe="2"'))
+    assert 'io.shadai.maintenance.recipe="9"' in value
+    path.write_text(value.replace('io.shadai.maintenance.recipe="9"', 'io.shadai.maintenance.recipe="2"'))
     edit_manifest(service_tree, lambda manifest: manifest["files"].update(
         {name: hashlib.sha256(path.read_bytes()).hexdigest()}))
     with pytest.raises(ValueError, match="approved global revision"):
@@ -621,19 +625,19 @@ def test_rehashed_recipe_label_decoys_and_overrides_are_rejected(service_tree, m
     value = path.read_text()
     label = "io.shadai.maintenance.recipe"
     if mutation in {"comment", "run", "continued-run", "env", "other-label", "missing-label"}:
-        value = value.replace(f'{label}="8"', f"{label}=2")
-        decoys = {"comment": f'# {label}="8"\n', "run": f'RUN echo \'{label}="8"\'\n',
-                  "continued-run": f'RUN echo \\\n  {label}="8"\n',
-                  "env": f'ENV NOTE=\'{label}="8"\'\n', "other-label": f'LABEL note=\'{label}="8"\'\n',
-                  "missing-label": f'# {label}="8"\n'}
+        value = value.replace(f'{label}="9"', f"{label}=2")
+        decoys = {"comment": f'# {label}="9"\n', "run": f'RUN echo \'{label}="9"\'\n',
+                  "continued-run": f'RUN echo \\\n  {label}="9"\n',
+                  "env": f'ENV NOTE=\'{label}="9"\'\n', "other-label": f'LABEL note=\'{label}="9"\'\n',
+                  "missing-label": f'# {label}="9"\n'}
         value += decoys[mutation]
         if mutation == "missing-label":
             value = value.replace(f"{label}=2", "io.shadai.other=2")
     elif mutation == "same-instruction-override":
-        value = value.replace(f'{label}="8"', f'{label}="8" {label}=2')
+        value = value.replace(f'{label}="9"', f'{label}="9" {label}=2')
     else:
         overrides = {"later-unquoted": f"{label}=2", "later-single-quoted": f"{label}='2'",
-                     "later-quoted-key": f'"{label}"=2', "duplicate-approved": f"{label}=8"}
+                     "later-quoted-key": f'"{label}"=2', "duplicate-approved": f"{label}=9"}
         value += "LABEL " + overrides[mutation] + "\n"
     path.write_text(value)
     edit_manifest(service_tree, lambda manifest: manifest["files"].update(
@@ -645,15 +649,15 @@ def test_rehashed_recipe_label_decoys_and_overrides_are_rejected(service_tree, m
 
 
 @pytest.mark.parametrize("assignment", [
-    "io.shadai.maintenance.recipe=8", '"io.shadai.maintenance.recipe"="8"',
-    "'io.shadai.maintenance.recipe'='8'", "io.shadai.maintenance.recipe='8'",
-    "io.shadai.maintenance.recipe=\\8", "io.shadai.maintenance.recipe=\\\n8",
-    "io.shadai.maintenance.\\\nrecipe=8", "io.shadai.maintenance.recipe=\\\n# ignored comment \\\n8",
+    "io.shadai.maintenance.recipe=9", '"io.shadai.maintenance.recipe"="9"',
+    "'io.shadai.maintenance.recipe'='9'", "io.shadai.maintenance.recipe='9'",
+    "io.shadai.maintenance.recipe=\\9", "io.shadai.maintenance.recipe=\\\n9",
+    "io.shadai.maintenance.\\\nrecipe=9", "io.shadai.maintenance.recipe=\\\n# ignored comment \\\n9",
 ])
 def test_rehashed_recipe_accepts_actual_quoted_unquoted_and_continued_labels(service_tree, assignment):
     name = "deploy/service-builds/Dockerfile.clickhouse"
     path = service_tree / name
-    value = path.read_text().replace('LABEL io.shadai.maintenance.recipe="8"', "  lAbEl\t" + assignment)
+    value = path.read_text().replace('LABEL io.shadai.maintenance.recipe="9"', "  lAbEl\t" + assignment)
     path.write_text(value)
     edit_manifest(service_tree, lambda manifest: manifest["files"].update(
         {name: hashlib.sha256(path.read_bytes()).hexdigest()}))
@@ -750,11 +754,11 @@ def test_runtime_recipes_keep_native_authentication_and_compiler_guards():
                           component["web_ui"]["sha256"] + "  /tmp/web-ui.tar.gz' | sha256sum -c -",
                           "cp embed.go.tmpl embed.go", "gzip -c", "sort -z | xargs -0 echo //go:embed >> embed.go",
                           "echo var EmbedFS embed.FS >> embed.go",
-                          "-tags netgo,builtinassets", "version.Version=3.15.0-shadai.8",
+                          "-tags netgo,builtinassets", "version.Version=3.15.0-shadai.9",
                           "version.Revision=" + component["commit"], "-o /out/prometheus ./cmd/prometheus",
                           "-o /out/promtool ./cmd/promtool", "COPY --from=build /out/prometheus /out/promtool /bin/",
                           "COPY --from=build /src/LICENSE /src/NOTICE /usr/local/share/licenses/shadai/prometheus/",
-                          'io.shadai.maintenance.version="v3.15.0-shadai.8"',
+                          'io.shadai.maintenance.version="v3.15.0-shadai.9"',
                           "RUN /bin/prometheus --version && /bin/promtool --version"):
                 assert guard in recipe, guard
             assert recipe.count("go build ") == 2 and "gzip -n" not in recipe  # busybox gzip has no -n flag.
@@ -879,7 +883,7 @@ def test_go_purl_queries_carry_the_manifest_module_versions_of_the_reviewed_sour
     # release numbers equal their module versions. CPE queries keep the release number that NVD CPEs use.
     scanner = load("component_scanner")
     components = json.loads((ROOT / "requirements/service-builds/manifest.json").read_bytes())["components"]
-    assert set(scanner.MODULE_VERSIONS) == set(scanner.RELEASES) == set(components) - {"busybox"}
+    assert set(scanner.MODULE_VERSIONS) == set(scanner.RELEASES) == set(components) - {"busybox", "krb5"}
     assert scanner.MODULE_VERSIONS["prometheus"] == components["prometheus"]["module_version"] == "v0.315.0"
     assert scanner.RELEASES["prometheus"] == components["prometheus"]["tag"].removeprefix("v") == "3.15.0"
     for name in ("gosu", "node-exporter"):

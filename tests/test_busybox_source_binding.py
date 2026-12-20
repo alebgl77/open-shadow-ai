@@ -32,6 +32,7 @@ def model(tmp_path, request):
              *(f"{SOURCE.BUSYBOX_DIRECTORY}/{name}" for name in SOURCE.BUSYBOX_FILES)]
     if service == "postgres":
         names += [f"requirements/service-builds/gosu/{name}" for name in ("go.mod", "go.sum", "modules.txt")]
+        names += [f"{SOURCE.KRB5_DIRECTORY}/{name}" for name in SOURCE.KRB5_FILES]
     for name in names:
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -66,14 +67,18 @@ def bind(model):
 def test_current_prepared_branch_is_connected_and_all_consumed_hashes_are_bound(model):
     proof = bind(model)
     graph = model["graph"]
-    assert len(graph) == (9 if model["service"] == "clickhouse" else 17)
+    assert len(graph) == (9 if model["service"] == "clickhouse" else 20)
     context = graph[2 if model["service"] == "clickhouse" else 4]["op"]["Op"]["source"]["attrs"]
     followed = json.loads(context["local.followpaths"])
     assert all(f"{SOURCE.BUSYBOX_DIRECTORY}/{name}" in followed for name in SOURCE.BUSYBOX_FILES)
     hashes = proof["maintenance_input_hashes"]
-    assert set(hashes) == {f"{SOURCE.BUSYBOX_DIRECTORY}/{name}" for name in SOURCE.BUSYBOX_FILES}
-    assert all(f"'{digest}  /busybox-helper/{Path(name).name}'".encode() in model["recipe"]
-               for name, digest in hashes.items())
+    expected_hashes = {f"{SOURCE.BUSYBOX_DIRECTORY}/{name}" for name in SOURCE.BUSYBOX_FILES}
+    if model["service"] == "postgres":
+        expected_hashes |= {f"{SOURCE.KRB5_DIRECTORY}/{name}" for name in SOURCE.KRB5_FILES}
+    assert set(hashes) == expected_hashes
+    for name, digest in hashes.items():
+        stage = "krb5" if "/krb5/" in name else "busybox"
+        assert f"'{digest}  /{stage}-helper/{Path(name).name}'".encode() in model["recipe"]
     prepared = graph[5 if model["service"] == "clickhouse" else 14]
     final = graph[-2]
     assert prepared["id"] + ":0" in final["inputs"]

@@ -25,9 +25,13 @@ BUSYBOX_ENV = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bi
 BUSYBOX_FILES = (".gitattributes", "README.md", "archive-paths.txt", "build.sh", "inputs.lock", "install.sh",
                  "package-paths.txt", "sources.sha256")
 BUSYBOX_DIRECTORY = "requirements/service-builds/busybox"
+KRB5_DIRECTORY = "requirements/service-builds/krb5"
+KRB5_FILES = BUSYBOX_FILES
 BUSYBOX_BUILD_FLAGS = "--network=none --mount=type=tmpfs,target=/root/.abuild"
 BUSYBOX_MOUNTS = ("--mount=type=bind,from=busybox,source=/out,target=/busybox,ro",
                   "--mount=type=bind,from=busybox,source=/busybox-helper,target=/busybox-helper,ro")
+KRB5_MOUNTS = ("--mount=type=bind,from=krb5,source=/out,target=/krb5,ro",
+               "--mount=type=bind,from=krb5,source=/krb5-helper,target=/krb5-helper,ro")
 # Component, exact release commit, SHA256 of the pinned source archive (GitHub release archive for
 # gosu/node_exporter, publisher Go module zip for Prometheus) and the runtime binaries it produces.
 SOURCES = {
@@ -75,16 +79,20 @@ def source_identifier(reference):
 def maintenance_inputs(root, manifest, recipe):
     """The typed graph consumes these exact checked bytes before either helper is executed."""
     result = {}
-    for filename in BUSYBOX_FILES:
-        name = f"{BUSYBOX_DIRECTORY}/{filename}"
-        path = root / name
-        if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
-            raise ValueError("Source projection BusyBox consumed-input hash mismatch")
-        digest = sha(path.read_bytes())
-        if digest != manifest["files"].get(name) or \
-                f"'{digest}  /busybox-helper/{filename}'".encode() not in recipe:
-            raise ValueError("Source projection BusyBox consumed-input hash mismatch")
-        result[name] = digest
+    helpers = [(BUSYBOX_DIRECTORY, BUSYBOX_FILES, "busybox")]
+    if b" AS krb5\n" in recipe:
+        helpers.append((KRB5_DIRECTORY, KRB5_FILES, "krb5"))
+    for directory, files, stage in helpers:
+        for filename in files:
+            name = f"{directory}/{filename}"
+            path = root / name
+            if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+                raise ValueError("Source projection maintenance consumed-input hash mismatch")
+            digest = sha(path.read_bytes())
+            if digest != manifest["files"].get(name) or \
+                    f"'{digest}  /{stage}-helper/{filename}'".encode() not in recipe:
+                raise ValueError("Source projection maintenance consumed-input hash mismatch")
+            result[name] = digest
     return result
 
 
@@ -107,7 +115,8 @@ def expected_graph(recipe, dockerignore, platform, component):
     runs = [line[4:] for line in instructions if line.startswith("RUN ")]
     bases = [line.split()[1] for line in instructions if line.startswith("FROM ")]
     rebuilt = " AS busybox\n" in recipe.decode("utf-8")
-    if rebuilt and (component != "gosu" or len(runs) != 5 or len(bases) != 3 or bases[0] != bases[1]) or \
+    if rebuilt and (component != "gosu" or len(runs) != 7 or len(bases) != 4 or bases[:3] != [bases[0]] * 3
+                    or " AS krb5\n" not in recipe.decode("utf-8")) or \
             not rebuilt and (len(runs) != 3 or len(bases) != 2):
         raise ValueError("Unsupported maintained recipe template")
     native_platform = {"Architecture": platform.split("/")[1], "OS": "linux"}
@@ -147,6 +156,7 @@ def expected_graph(recipe, dockerignore, platform, component):
     paths = [f"{directory}/{file}" for file in ("go.mod", "go.sum", "modules.txt")]
     if rebuilt:
         paths += [f"{BUSYBOX_DIRECTORY}/{file}" for file in BUSYBOX_FILES]
+        paths += [f"{KRB5_DIRECTORY}/{file}" for file in KRB5_FILES]
     add(context_source(dockerignore, paths))
     add({"file": {"actions": [copy(f"/{directory}/go.mod", "/src/", output_port=-1),
          copy(f"/{directory}/go.sum", "/src/", input_port=2)]}}, ["step3:0", "step4:0"])
@@ -180,6 +190,16 @@ def expected_graph(recipe, dockerignore, platform, component):
         compile_run["exec"]["mounts"].append({"input": -1, "dest": "/root/.abuild", "output": -1,
                                               "mountType": 4, "TmpfsOpt": {}})
         add(compile_run, ["step13:0"], native=True)
+        pairs = [(f"/{KRB5_DIRECTORY}/{file}", "/krb5-helper/") for file in KRB5_FILES]
+        add({"file": {"actions": copies(pairs)}}, ["step1:0", "step4:0"])
+        add(run(runs[4], base_go_environment(bases[0]), cwd="/go"), ["step15:0"], native=True)
+        if not runs[5].startswith(BUSYBOX_BUILD_FLAGS + " "):
+            raise ValueError("Unsupported krb5 offline key mount")
+        krb5_run = run(runs[5][len(BUSYBOX_BUILD_FLAGS):].lstrip(), base_go_environment(bases[0]), cwd="/go")
+        krb5_run["exec"]["network"] = 2
+        krb5_run["exec"]["mounts"].append({"input": -1, "dest": "/root/.abuild", "output": -1,
+                                          "mountType": 4, "TmpfsOpt": {}})
+        add(krb5_run, ["step16:0"], native=True)
     final_command = runs[-1]
     final_inputs = ["step11:0"]
     final_run = run(final_command, final_env, cwd=final_cwd, user=final_user)
@@ -188,10 +208,10 @@ def expected_graph(recipe, dockerignore, platform, component):
         if mount != "--mount=type=bind,from=build,source=/packages,target=/packages,ro":
             raise ValueError("Unsupported maintained PostgreSQL package mount")
         if rebuilt:
-            for expected_mount in BUSYBOX_MOUNTS:
+            for expected_mount in (*BUSYBOX_MOUNTS, *KRB5_MOUNTS):
                 actual_mount, command = command.lstrip().split(None, 1)
                 if actual_mount != expected_mount:
-                    raise ValueError("Unsupported maintained BusyBox read-only handoff")
+                    raise ValueError("Unsupported maintained native-helper read-only handoff")
         final_run["exec"]["meta"]["args"][-1] = command
         if rebuilt:
             final_run["exec"]["mounts"] += [
@@ -199,12 +219,17 @@ def expected_graph(recipe, dockerignore, platform, component):
                 {"dest": "/busybox-helper", "input": 1, "output": -1, "readonly": True,
                  "selector": "/busybox-helper"}]
             final_inputs.append("step14:0")
+            final_run["exec"]["mounts"] += [
+                {"dest": "/krb5", "input": 2, "output": -1, "readonly": True, "selector": "/out"},
+                {"dest": "/krb5-helper", "input": 2, "output": -1, "readonly": True,
+                 "selector": "/krb5-helper"}]
+            final_inputs.append("step17:0")
         final_run["exec"]["mounts"].append(
-            {"dest": "/packages", "input": 2 if rebuilt else 1, "output": -1,
+            {"dest": "/packages", "input": 3 if rebuilt else 1, "output": -1,
              "readonly": True, "selector": "/packages"})
         final_inputs.append("step7:0")
     add(final_run, final_inputs, native=True)
-    add({}, ["step15:0" if rebuilt else "step12:0"], terminal=True)
+    add({}, ["step18:0" if rebuilt else "step12:0"], terminal=True)
     return graph
 
 
@@ -225,7 +250,7 @@ def reviewed_graph_equal(actual, expected, *, service):
     """Accept only the two reviewed context sync profiles without rewriting observed evidence."""
     if typed_equal(actual, expected):
         return True
-    profile = {"postgres": (17, 4), "clickhouse": (9, 2)}.get(service)
+    profile = {"postgres": (20, 4), "clickhouse": (9, 2)}.get(service)
     if profile is None or type(expected) is not list or len(expected) != profile[0]:
         return False
     index = profile[1]
@@ -296,7 +321,7 @@ def bind(predicate, *, service, platform, selected_manifest, root, service_manif
         raise ValueError("Source projection build invocation differs from reviewed template")
     graph = config.get("llbDefinition")
     expected = expected_graph(recipe, (root / ".dockerignore").read_bytes(), platform, component)
-    rebuilt = component == "gosu" and len(expected) == 17
+    rebuilt = component == "gosu" and len(expected) == 20
     maintenance_hashes = maintenance_inputs(root, service_manifest, recipe) if rebuilt else {}
     if not reviewed_graph_equal(graph, expected, service=service):
         raise ValueError("Source projection BuildKit dataflow differs from reviewed recipe")
@@ -323,7 +348,7 @@ def bind(predicate, *, service, platform, selected_manifest, root, service_manif
         raise ValueError("Source projection terminal layer descriptor mismatch")
     previous_size = None
     binary_copy_layer = None
-    for step in ([8, 9, 10, 11, 15] if rebuilt else range(8, 13)):
+    for step in ([8, 9, 10, 11, 18] if rebuilt else range(8, 13)):
         candidates = metadata.get("layers", {}).get(f"step{step}:0")
         if not isinstance(candidates, list) or len(candidates) != 1 or not isinstance(candidates[0], list) or \
                 not candidates[0] or len(candidates[0]) > len(layers) or \
